@@ -1,6 +1,9 @@
 // Tests d'intégration sur un vrai PostgreSQL migré (npm run db:migrate).
 // Ignorés si APP_DATABASE_URL n'est pas défini.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
@@ -9,10 +12,18 @@ const enabled = !!process.env.APP_DATABASE_URL;
 describe.skipIf(!enabled)("intégration base de données", async () => {
   const { db, pool } = await import("@/server/db/client");
   const { withTenant } = await import("@/server/db/tenant");
-  const { dishes, invoiceLines, invoices, restaurants } = await import("@/server/db/schema");
+  const { dishes, documents, invoiceLines, invoices, restaurants } = await import("@/server/db/schema");
   const { extractInvoice } = await import("@/server/jobs/extract-invoice");
   const { FakeExtractor } = await import("@/server/extraction/fake-extractor");
   const { createBoss, QUEUES } = await import("@/server/queue");
+  const { LocalStore } = await import("@/server/storage");
+  const { ingestDocument } = await import("@/server/documents/ingest");
+  const { handleInboundEmail, signInbound } = await import("@/server/inbound/email");
+
+  const store = new LocalStore(await mkdtemp(path.join(tmpdir(), "copilote-")));
+  const queued: { restaurantId: string; invoiceId: string }[] = [];
+  const ingestDeps = { store, enqueueExtraction: async (j: (typeof queued)[number]) => { queued.push(j); } };
+  const fakePdf = () => Buffer.concat([Buffer.from("%PDF-1.7\n"), randomBytes(2048)]);
 
   const a = randomUUID();
   const b = randomUUID();
@@ -71,20 +82,46 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
     });
   });
 
-  describe("extraction de facture", () => {
-    it("enregistre les lignes extraites et passe la facture en 'extracted'", async () => {
-      const invoiceId = await withTenant(a, async (tx) => {
-        const [inv] = await tx
-          .insert(invoices)
-          .values({ restaurantId: a, fileKey: "test.pdf", fileSha256: randomUUID() })
-          .returning();
-        return inv.id;
-      });
-
-      const deps = {
-        extractor: new FakeExtractor(),
-        loadFile: async () => ({ data: Buffer.from("pdf"), mimeType: "application/pdf" }),
+  describe("coffre-fort de documents", () => {
+    it("stocke une facture, la met en file d'extraction, puis ignore le doublon", async () => {
+      const data = fakePdf();
+      const input = {
+        restaurantId: a, data, filename: "metro-novembre.pdf", mimeType: "application/pdf",
+        kind: "invoice" as const, source: "upload" as const,
       };
+      const first = await ingestDocument(input, ingestDeps);
+      expect(first.status).toBe("stored");
+      const second = await ingestDocument({ ...input, filename: "copie.pdf", source: "email" }, ingestDeps);
+      expect(second).toEqual({ status: "duplicate", documentId: first.status === "stored" ? first.documentId : "" });
+      expect(queued.filter((q) => q.restaurantId === a)).toHaveLength(1);
+
+      // Le même fichier chez un autre restaurant est un document distinct.
+      expect((await ingestDocument({ ...input, restaurantId: b }, ingestDeps)).status).toBe("stored");
+
+      const docs = await withTenant(a, (tx) => tx.select().from(documents));
+      expect(docs).toHaveLength(1);
+      expect(await store.get(docs[0].storageKey)).toEqual(data);
+    });
+
+    it("refuse un exécutable", async () => {
+      const r = await ingestDocument({
+        restaurantId: a, data: Buffer.from("MZ..."), filename: "facture.exe",
+        mimeType: "application/x-msdownload", kind: "invoice", source: "email",
+      }, ingestDeps);
+      expect(r).toEqual({ status: "rejected", reason: "unsupported_type" });
+    });
+  });
+
+  describe("extraction de facture", () => {
+    it("lit le fichier, enregistre les lignes et passe la facture en 'extracted'", async () => {
+      const r = await ingestDocument({
+        restaurantId: a, data: fakePdf(), filename: "f.pdf", mimeType: "application/pdf",
+        kind: "invoice", source: "upload",
+      }, ingestDeps);
+      if (r.status !== "stored" || !r.invoiceId) throw new Error("facture non créée");
+      const invoiceId = r.invoiceId;
+
+      const deps = { extractor: new FakeExtractor(), store };
       await extractInvoice({ restaurantId: a, invoiceId }, deps);
       await extractInvoice({ restaurantId: a, invoiceId }, deps); // rejouable sans doublons
 
@@ -98,7 +135,48 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
       const fromB = await withTenant(b, (tx) => tx.select().from(invoices).where(eq(invoices.id, invoiceId)));
       expect(fromB).toEqual([]);
     });
+  });
 
+  describe("réception par e-mail", () => {
+    const secret = "secret-de-test";
+    const domain = "factures.test";
+    const deps = { ...ingestDeps, secret, domain };
+
+    const send = async (payload: object, opts: { secret?: string; ageSeconds?: number } = {}) => {
+      const raw = JSON.stringify(payload);
+      const ts = String(Math.floor(Date.now() / 1000) - (opts.ageSeconds ?? 0));
+      return handleInboundEmail(raw, { timestamp: ts, signature: signInbound(opts.secret ?? secret, ts, raw) }, deps);
+    };
+
+    it("range les pièces jointes dans le bon restaurant", async () => {
+      const [{ inboxToken }] = await withTenant(b, (tx) =>
+        tx.select({ inboxToken: restaurants.inboxToken }).from(restaurants));
+      const res = await send({
+        to: `Resto B <${inboxToken}@${domain}>`,
+        from: "factures@metro.fr",
+        attachments: [
+          { filename: "facture.pdf", contentType: "application/pdf", contentBase64: fakePdf().toString("base64") },
+          { filename: "logo.png", contentType: "image/png", contentBase64: randomBytes(3000).toString("base64") },
+        ],
+      });
+      expect(res).toEqual({ status: 202, body: { accepted: 1, duplicates: 0, rejected: 1 } });
+      const docs = await withTenant(b, (tx) => tx.select().from(documents).where(eq(documents.source, "email")));
+      expect(docs.map((d) => [d.filename, d.sender])).toEqual([["facture.pdf", "factures@metro.fr"]]);
+    });
+
+    it("refuse une signature fausse ou une requête rejouée", async () => {
+      const payload = { to: `x@${domain}`, from: "a@b.fr", attachments: [] };
+      expect((await send(payload, { secret: "mauvais" })).status).toBe(401);
+      expect((await send(payload, { ageSeconds: 3600 })).status).toBe(401);
+    });
+
+    it("répond 404 pour une adresse inconnue", async () => {
+      const res = await send({ to: `${"0".repeat(32)}@${domain}`, from: "a@b.fr", attachments: [] });
+      expect(res.status).toBe(404);
+    });
+  });
+
+  describe("file de jobs", () => {
     it("app_user peut poser et consommer un job pg-boss", async () => {
       const boss = createBoss();
       await boss.start();

@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm";
 import { ExtractedInvoice, type InvoiceExtractor } from "@/domain/invoice";
 import { withTenant } from "@/server/db/tenant";
-import { invoiceLines, invoices } from "@/server/db/schema";
+import { documents, invoiceLines, invoices } from "@/server/db/schema";
 import type { ExtractInvoiceJob } from "@/server/queue";
+import type { ObjectStore } from "@/server/storage";
 
 export interface ExtractDeps {
   extractor: InvoiceExtractor;
-  loadFile: (fileKey: string) => Promise<{ data: Buffer; mimeType: string }>;
+  store: ObjectStore;
 }
 
 /**
@@ -15,19 +16,24 @@ export interface ExtractDeps {
  * ouverte pendant les ~20 s d'un appel d'API.
  */
 export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoiceJob, deps: ExtractDeps) {
-  const invoice = await withTenant(restaurantId, async (tx) => {
+  const source = await withTenant(restaurantId, async (tx) => {
     const [row] = await tx
       .update(invoices)
       .set({ status: "extracting", error: null })
       .where(eq(invoices.id, invoiceId))
-      .returning();
-    return row;
+      .returning({ documentId: invoices.documentId });
+    if (!row) return null;
+    const [doc] = await tx
+      .select({ storageKey: documents.storageKey, mimeType: documents.mimeType })
+      .from(documents)
+      .where(eq(documents.id, row.documentId));
+    return doc;
   });
-  if (!invoice) throw new Error(`Facture ${invoiceId} introuvable pour ce restaurant`);
+  if (!source) throw new Error(`Facture ${invoiceId} introuvable pour ce restaurant`);
 
   try {
-    const file = await deps.loadFile(invoice.fileKey);
-    const extracted = ExtractedInvoice.parse(await deps.extractor.extract(file.data, file.mimeType));
+    const data = await deps.store.get(source.storageKey);
+    const extracted = ExtractedInvoice.parse(await deps.extractor.extract(data, source.mimeType));
 
     await withTenant(restaurantId, async (tx) => {
       await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId)); // job rejouable

@@ -3,6 +3,7 @@ import { createBoss, QUEUES, type ExtractInvoiceJob } from "@/server/queue";
 import { extractInvoice } from "@/server/jobs/extract-invoice";
 import { FakeExtractor } from "@/server/extraction/fake-extractor";
 import { pool } from "@/server/db/client";
+import { storeFromEnv } from "@/server/storage";
 
 async function main() {
   const boss = createBoss();
@@ -11,7 +12,7 @@ async function main() {
 
   const deps = {
     extractor: new FakeExtractor(), // TODO semaine 2 : extracteur Gemini
-    loadFile: async () => ({ data: Buffer.from(""), mimeType: "application/pdf" }), // TODO : stockage S3
+    store: storeFromEnv(),
   };
 
   await boss.work<ExtractInvoiceJob>(QUEUES.extractInvoice, async ([job]) => {

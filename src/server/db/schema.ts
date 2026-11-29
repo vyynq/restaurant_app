@@ -1,6 +1,7 @@
 // Schéma Drizzle : miroir typé de migrations/*.sql.
 // Les migrations SQL font foi (elles portent aussi le RLS et les rôles) ;
 // ce fichier sert uniquement à écrire des requêtes typées.
+import { sql } from "drizzle-orm";
 import {
   pgTable, pgEnum, uuid, text, numeric, date, timestamp, real, integer, jsonb, primaryKey, unique,
 } from "drizzle-orm/pg-core";
@@ -9,6 +10,8 @@ export const memberRole = pgEnum("member_role", ["owner", "chef"]);
 export const invoiceStatus = pgEnum("invoice_status", ["uploaded", "extracting", "extracted", "validated", "failed"]);
 export const baseUnit = pgEnum("base_unit", ["kg", "l", "piece"]);
 export const alertKind = pgEnum("alert_kind", ["price_up", "margin_low"]);
+export const documentKind = pgEnum("document_kind", ["invoice", "delivery_note", "contract", "menu", "pos_report", "other"]);
+export const documentSource = pgEnum("document_source", ["upload", "email", "einvoice"]);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -21,6 +24,8 @@ export const restaurants = pgTable("restaurants", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   marginThresholdPct: numeric("margin_threshold_pct", { precision: 5, scale: 2 }).notNull().default("65.00"),
+  priceAlertThresholdPct: numeric("price_alert_threshold_pct", { precision: 5, scale: 2 }).notNull().default("5.00"),
+  inboxToken: text("inbox_token").notNull().unique().default(sql`encode(gen_random_bytes(16), 'hex')`),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -37,18 +42,31 @@ export const suppliers = pgTable("suppliers", {
   siret: text("siret"),
 }, (t) => [unique().on(t.restaurantId, t.name)]);
 
+export const documents = pgTable("documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  restaurantId: uuid("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  kind: documentKind("kind").notNull(),
+  filename: text("filename").notNull(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sha256: text("sha256").notNull(),
+  storageKey: text("storage_key").notNull(),
+  source: documentSource("source").notNull(),
+  sender: text("sender"),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [unique().on(t.restaurantId, t.sha256)]);
+
 export const invoices = pgTable("invoices", {
   id: uuid("id").primaryKey().defaultRandom(),
   restaurantId: uuid("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
+  documentId: uuid("document_id").notNull().unique().references(() => documents.id, { onDelete: "cascade" }),
   supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
   issuedAt: date("issued_at"),
   totalHt: numeric("total_ht", { precision: 12, scale: 2 }),
-  fileKey: text("file_key").notNull(),
-  fileSha256: text("file_sha256").notNull(),
   status: invoiceStatus("status").notNull().default("uploaded"),
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [unique().on(t.restaurantId, t.fileSha256)]);
+});
 
 export const ingredients = pgTable("ingredients", {
   id: uuid("id").primaryKey().defaultRandom(),

@@ -50,24 +50,60 @@ Chaque table métier porte `restaurant_id`, et l'isolation est faite **par la ba
 
 Les tests de `tests/integration.test.ts` vérifient ces garanties sur un vrai PostgreSQL.
 
+## Coffre-fort de documents
+
+Tous les documents passent par `ingestDocument()` (`src/server/documents/ingest.ts`) :
+contrôle du type et de la taille, empreinte SHA-256, déduplication, stockage immuable
+(`restaurants/<id>/<sha256>`), enregistrement, puis extraction en arrière-plan pour les factures.
+Le stockage est local en développement (`STORAGE_DRIVER=local`) et S3 compatible ailleurs.
+
+## Réception des factures par e-mail
+
+Chaque restaurant a une adresse `<inbox_token>@INBOUND_EMAIL_DOMAIN`. Un relais e-mail
+(Cloudflare Email Routing + Worker, par exemple) poste le message sur `POST /api/inbound/email` :
+
+```json
+{ "to": "…", "from": "…", "subject": "…",
+  "attachments": [{ "filename": "f.pdf", "contentType": "application/pdf", "contentBase64": "…" }] }
+```
+
+En-têtes obligatoires : `x-inbound-timestamp` (secondes Unix) et `x-inbound-signature`
+= HMAC-SHA256(`INBOUND_EMAIL_SECRET`, `"<timestamp>.<corps brut>"`) en hexadécimal.
+Une requête de plus de 5 minutes est refusée (anti-rejeu). Les petits logos de signature
+sont ignorés. En production, limiter aussi la taille des requêtes au niveau du reverse proxy.
+
+## Décisions et principes
+
+Les choix structurants sont dans [`docs/decisions/`](docs/decisions/README.md) et les règles du
+produit dans [`docs/principes.md`](docs/principes.md).
+
 ## Organisation du code
 
 | Dossier | Contenu |
 |---|---|
 | `migrations/` | SQL versionné : schéma, RLS, rôles. Fait foi. |
-| `src/domain/` | Logique métier pure et testée : unités, coût matière, marge, menu engineering, contrat d'extraction |
+| `src/domain/` | Logique métier pure et testée : unités, coût matière, marge, menu engineering, hausses de prix, règles des documents, contrat d'extraction |
 | `src/server/db/` | Client Drizzle (`app_user`), schéma typé, `withTenant` |
+| `src/server/documents/`, `src/server/storage.ts` | Coffre-fort : ingestion et stockage objet |
+| `src/server/inbound/` | Réception des documents par e-mail |
 | `src/server/jobs/` | Jobs du worker (extraction de facture) |
 | `src/worker/` | Process worker pg-boss |
 | `src/app/` | Pages et routes API Next.js |
 | `scripts/` | Migration et données de démo |
 
-## Prochaines étapes
+## Feuille de route
 
-- [ ] Authentification (Better Auth) et sélection du restaurant
-- [ ] Upload des factures vers le stockage objet (URL signées) + déduplication par SHA-256
-- [ ] Extracteur Gemini (remplace `FakeExtractor`), mesuré sur 20 vraies factures
-- [ ] Écran de validation des lignes extraites et rattachement aux ingrédients
-- [ ] Import de la carte et fiches techniques suggérées
-- [ ] Import CSV des ventes, alertes par e-mail
-- [ ] Déploiement : VPS + Docker Compose + Caddy, sauvegardes chiffrées
+1. **Coffre-fort et alertes de prix** (en cours)
+   - [x] Stockage immuable et dédupliqué des documents
+   - [x] Réception des factures par e-mail signée
+   - [x] Détection des hausses de prix (domaine)
+   - [ ] Authentification (Better Auth) et upload depuis l'app
+   - [ ] Extracteur IA réel, choisi par banc d'essai sur de vraies factures
+   - [ ] Rapprochement des lignes avec les ingrédients, enregistrement des prix, alertes par e-mail
+2. **Comparateur de fournisseurs** : rapprochement des produits entre fournisseurs
+3. **Marge et simulation** : fiches des 10 plats principaux, branchement caisse
+4. **Prix conseillés** : historique des ventes, prix du quartier
+5. **Assistant IA** sur les données du restaurant
+6. **Comparaisons anonymes entre restaurants**
+
+Déploiement : VPS + Docker Compose + Caddy, sauvegardes chiffrées.
