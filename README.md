@@ -18,6 +18,9 @@ npm run dev                   # http://localhost:3000
 npm run worker                # dans un second terminal
 ```
 
+Tester la réception d'une facture par e-mail (l'app et le worker doivent tourner) :
+`npm run test:email` ou `npm run test:email -- chemin/vers/facture.pdf`.
+
 Vérifications : `npm run lint`, `npm run typecheck`, `npm test`. Les tests d'intégration
 tournent dès que `APP_DATABASE_URL` pointe vers une base migrée ; sinon ils sont ignorés.
 
