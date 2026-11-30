@@ -62,6 +62,12 @@ async function main() {
       const quoted = (await client.query("SELECT quote_literal($1) AS q", [pwd])).rows[0].q;
       await client.query(`ALTER ROLE app_user PASSWORD ${quoted}`);
     }
+    // Same for the detection role (security_events reader, security_alerts writer).
+    const detectorPwd = process.env.DETECTOR_DB_PASSWORD;
+    if (detectorPwd) {
+      const quoted = (await client.query("SELECT quote_literal($1) AS q", [detectorPwd])).rows[0].q;
+      await client.query(`ALTER ROLE security_detector PASSWORD ${quoted}`);
+    }
     await installQueue(client);
   } finally {
     await client.end();

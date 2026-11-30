@@ -1,3 +1,4 @@
+import { logSecurityEvent } from "@/server/security/events";
 import { and, eq } from "drizzle-orm";
 import { checkDocument, type RejectReason } from "@/domain/documents";
 import { inspectPdf } from "@/domain/pdf-inspect";
@@ -48,6 +49,13 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
     const result = await deps.scan(input.data);
     if (!result.clean) {
       console.warn(`[intake] malware refused for restaurant ${input.restaurantId}: ${result.signature}`);
+      await logSecurityEvent({
+        type: "intake.malware",
+        severity: "high",
+        restaurantId: input.restaurantId,
+        actor: input.sender ?? null,
+        details: { signature: result.signature, source: input.source, filename: input.filename.slice(0, 200) },
+      });
       return { status: "rejected", reason: "malware" };
     }
   }
@@ -56,6 +64,16 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
   const quarantine: GuardResult | null = inspection.dangerous
     ? { verdict: "quarantine", findings: [{ code: "dangerous_pdf", severity: "quarantine", detail: inspection.risks.join(", ") }] }
     : null;
+
+  if (inspection.dangerous) {
+    await logSecurityEvent({
+      type: "intake.dangerous_pdf",
+      severity: "high",
+      restaurantId: input.restaurantId,
+      actor: input.sender ?? null,
+      details: { risks: inspection.risks, source: input.source, filename: input.filename.slice(0, 200) },
+    });
+  }
 
   const sha256 = fileSha256(input.data);
   const findExisting = () =>

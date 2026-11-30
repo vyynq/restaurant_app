@@ -30,6 +30,10 @@ jobs:
       DATABASE_URL: postgres://owner:owner@localhost:5432/copilote
       APP_DB_PASSWORD: ci-password
       APP_DATABASE_URL: postgres://app_user:ci-password@localhost:5432/copilote
+      DETECTOR_DB_PASSWORD: ci-detector-password
+      DETECTOR_DATABASE_URL: postgres://security_detector:ci-detector-password@localhost:5432/copilote
+      INBOUND_EMAIL_SECRET: ci-inbound-secret-not-used-outside-of-tests
+      INBOUND_EMAIL_DOMAIN: factures.localhost
       BETTER_AUTH_SECRET: ci-secret-not-used-outside-of-tests-0123456789
       BETTER_AUTH_URL: http://localhost:3000
       LOCAL_STORAGE_DIR: /tmp/copilote-storage
@@ -54,6 +58,8 @@ jobs:
           npm start > /tmp/app.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 1; done
           npm run test:tenants
+      - name: Purple-team exercise, every attack must be detected (threat T10)
+        run: npm run purple-team
       - name: App log on failure
         if: failure()
         run: tail -100 /tmp/app.log || true

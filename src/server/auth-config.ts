@@ -1,5 +1,6 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { pool } from "@/server/db/client";
+import { securityEventsPlugin } from "@/server/security/auth-events";
 
 // Authentication (Better Auth), on the same PostgreSQL through app_user.
 // The auth_* tables are created by migrations/0003_auth.sql (versioned SQL is the source of truth);
@@ -77,6 +78,6 @@ export function createAuth(plugins: BetterAuthPlugin[] = []) {
       useSecureCookies: (process.env.BETTER_AUTH_URL ?? "").startsWith("https://"),
     },
     telemetry: { enabled: false },
-    plugins,
+    plugins: [securityEventsPlugin(), ...plugins],
   });
 }

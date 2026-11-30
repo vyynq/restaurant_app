@@ -2,6 +2,7 @@ import { handleInboundEmail } from "@/server/inbound/email";
 import { enqueueExtraction } from "@/server/queue";
 import { storeFromEnv } from "@/server/storage";
 import { scannerFromEnv } from "@/server/scan/clamav";
+import { eventFromRequest, logSecurityEvent } from "@/server/security/events";
 
 const MAX_BODY_BYTES = 30 * 1024 * 1024; // base64-encoded attachments (+33%)
 
@@ -21,5 +22,13 @@ export async function POST(request: Request) {
     { timestamp: request.headers.get("x-inbound-timestamp"), signature: request.headers.get("x-inbound-signature") },
     { secret, domain, store: storeFromEnv(), enqueueExtraction, scan: scannerFromEnv() },
   );
+  // Forged webhooks and guessed inbox addresses are the two ways to abuse this public endpoint.
+  if (res.status === 401 || res.status === 404) {
+    await logSecurityEvent({
+      type: res.status === 401 ? "intake.signature_invalid" : "intake.unknown_inbox",
+      severity: res.status === 401 ? "medium" : "low",
+      ...eventFromRequest(request),
+    });
+  }
   return Response.json(res.body, { status: res.status });
 }

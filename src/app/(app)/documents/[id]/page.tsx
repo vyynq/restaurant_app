@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { headers } from "next/headers";
+import { recordDocumentMiss } from "@/server/security/access";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, ExternalLink, ShieldAlert } from "lucide-react";
 import { Badge, buttonStyles, Card, EmptyState, Skeleton, Table, Td, Th } from "@/components/ui";
 import { DOCUMENT_KIND, DOCUMENT_SOURCE, GUARD_FINDING, InvoiceStatusBadge } from "@/components/labels";
@@ -25,9 +27,12 @@ export default function DocumentPage({ params }: PageProps<"/documents/[id]">) {
 async function DocumentDetail({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
-  const { restaurantId } = await requireContext();
+  const { restaurantId, user } = await requireContext();
   const data = await getDocument(restaurantId, id);
-  if (!data) notFound();
+  if (!data) {
+    await recordDocumentMiss(id, { restaurantId, userId: user.id, headers: await headers() }, "page");
+    notFound();
+  }
   const { doc, invoice, lines } = data;
 
   const linesTotal = lines.reduce((s, l) => s + l.totalHt, 0);

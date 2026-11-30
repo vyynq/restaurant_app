@@ -13,3 +13,4 @@ never rewritten; if it changes, a new decision supersedes it and says so.
 | [0006](0006-freemium-business-model.md) | Freemium model, neutrality towards suppliers | Accepted |
 | [0007](0007-pwa-france-closed-source.md) | PWA, France first, closed source | Accepted |
 | [0008](0008-envelope-encryption-crypto-shredding.md) | Per-restaurant envelope encryption and crypto-shredding | Accepted |
+| [0009](0009-detection-honeytokens.md) | Append-only security log, detection rules, honeytokens, purple team in CI | Accepted |

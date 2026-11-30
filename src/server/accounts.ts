@@ -1,4 +1,5 @@
 // Link between accounts and restaurants. No Next.js dependency (used by the seed and the tests).
+import { logSecurityEvent } from "@/server/security/events";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/server/db/client";
@@ -46,6 +47,12 @@ export async function deleteRestaurant(restaurantId: string, store: ObjectStore)
     return docs.map((d) => d.storageKey);
   });
   forgetCachedKey(restaurantId);
+  await logSecurityEvent({
+    type: "tenant.deleted",
+    severity: "info",
+    restaurantId,
+    details: { objects: keys.length, crypto_shredded: true },
+  });
 
   let failed = 0;
   for (const key of keys) {

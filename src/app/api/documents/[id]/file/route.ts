@@ -1,4 +1,5 @@
-import { getCurrentRestaurantId } from "@/server/current-restaurant";
+import { getCurrentContext } from "@/server/current-restaurant";
+import { recordDocumentMiss } from "@/server/security/access";
 import { getDocument } from "@/server/queries";
 import { storeFromEnv } from "@/server/storage";
 import { readDocumentContent } from "@/server/documents/content";
@@ -8,12 +9,16 @@ const PREVIEWABLE = new Set(["application/pdf", "image/jpeg", "image/png", "imag
 /** Returns the original file, as received. RLS guarantees one only reads one's own documents.
  * Response texts are user-facing (opened in the browser), hence in French. */
 export async function GET(request: Request, ctx: RouteContext<"/api/documents/[id]/file">) {
-  const restaurantId = await getCurrentRestaurantId();
-  if (!restaurantId) return new Response("Non autorisé", { status: 401 });
+  const current = await getCurrentContext();
+  if (!current) return new Response("Non autorisé", { status: 401 });
+  const { restaurantId } = current;
 
   const { id } = await ctx.params;
   const data = await getDocument(restaurantId, id);
-  if (!data) return new Response("Introuvable", { status: 404 });
+  if (!data) {
+    await recordDocumentMiss(id, { restaurantId, userId: current.user.id, headers: request.headers }, "file");
+    return new Response("Introuvable", { status: 404 });
+  }
   const { doc } = data;
 
   let body: Buffer;

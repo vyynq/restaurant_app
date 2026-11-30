@@ -2,6 +2,7 @@ import { PgBoss } from "pg-boss";
 
 export const QUEUES = {
   extractInvoice: "extract-invoice",
+  securityDetect: "security-detect",
 } as const;
 
 export interface ExtractInvoiceJob {

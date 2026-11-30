@@ -120,6 +120,30 @@ renders each page to an image in a constrained child process (no environment, ti
 memory limits), so the model only sees what a person would see: white text, off-page text and
 metadata are gone.
 
+## Detection and response
+
+Prevention fails eventually, so attacks must also be **seen** (threat T10, decision 0009).
+
+- **Security events** (failed sign-ins, throttling, forged webhooks, malware, weaponized PDFs,
+  quarantined invoices, unknown document ids…) go to stdout as JSON lines and to an
+  **append-only** table: the app can insert, never read, update or delete, so an intruder
+  cannot erase their traces.
+- **Honeytokens**: decoy admin accounts, a decoy document advertised in `robots.txt`, decoy
+  paths that scanners probe (`/admin`, `/.env`, `/wp-login.php`). No legitimate user ever
+  touches them, so one contact is a critical alert.
+- **Detection rules** (`src/server/security/detection.ts`, documented in
+  [docs/detection/rules.md](docs/detection/rules.md)): 8 SQL rules mapped to MITRE ATT&CK,
+  run every minute by the worker with a dedicated read-only role, deduplicated alerts.
+- **Purple team in CI**: `npm run purple-team` attacks the running app (distributed brute
+  force, credential stuffing, scanner, IDOR enumeration, decoys, forged webhooks, weaponized
+  PDFs), then runs the rules and fails if any technique went unnoticed.
+
+```bash
+npm start                 # in one terminal
+npm run purple-team       # 8/8 attack techniques detected
+npm run detect -- --all   # latest alerts
+```
+
 ## Invoice intake by email
 
 Each restaurant has an address `<inbox_token>@INBOUND_EMAIL_DOMAIN`. An email relay

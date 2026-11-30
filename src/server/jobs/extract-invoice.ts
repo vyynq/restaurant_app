@@ -1,3 +1,4 @@
+import { logSecurityEvent } from "@/server/security/events";
 import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import { guardInvoice, normalizeLabel } from "@/domain/invoice-guard";
 import { ExtractedInvoice, type InvoiceExtractor } from "@/domain/invoice";
@@ -74,6 +75,14 @@ export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoice
         })
         .where(eq(invoices.id, invoiceId));
     });
+    if (guard.verdict !== "ok") {
+      await logSecurityEvent({
+        type: guard.verdict === "quarantine" ? "invoice.quarantined" : "invoice.flagged",
+        severity: guard.verdict === "quarantine" ? "medium" : "low",
+        restaurantId,
+        details: { invoiceId, codes: [...new Set(guard.findings.map((f) => f.code))] },
+      });
+    }
     return { lines: extracted.lines.length };
   } catch (err) {
     await withTenant(restaurantId, (tx) =>
