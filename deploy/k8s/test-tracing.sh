@@ -7,9 +7,10 @@ PF=$!; trap 'kill $PF 2>/dev/null' EXIT
 sleep 3
 echo "Distributed tracing (OpenTelemetry → Jaeger)"
 for i in $(seq 1 12); do
-  if curl -sf "http://localhost:16686/api/traces?service=worker&limit=50&lookback=1h" | node -e '
+  if curl -s "http://localhost:16686/api/traces?service=worker&limit=50&lookback=1h" | node -e '
     let raw = ""; process.stdin.on("data", (c) => (raw += c)).on("end", () => {
-      const traces = JSON.parse(raw).data ?? [];
+      let traces = [];
+      try { traces = JSON.parse(raw).data ?? []; } catch { process.exit(1); }
       const want = ["app", "worker", "sandbox", "extraction"];
       for (const t of traces) {
         const services = new Set(Object.values(t.processes).map((p) => p.serviceName));
@@ -24,4 +25,7 @@ for i in $(seq 1 12); do
     });'; then exit 0; fi
   sleep 5
 done
-echo "  ✗ no trace spans all four services"; exit 1
+echo "  ✗ no trace spans all four services"
+echo "    services known to Jaeger: $(curl -s http://localhost:16686/api/services)"
+kubectl -n copilote logs deploy/jaeger -c jaeger --tail=15 || true
+exit 1

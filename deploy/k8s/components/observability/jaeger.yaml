@@ -24,6 +24,8 @@ spec:
       containers:
         - name: jaeger
           image: jaegertracing/jaeger:2.23.0
+          env:
+            - { name: JAEGER_LISTEN_HOST, value: "0.0.0.0" } # v2 listens on localhost by default
           ports:
             - { name: otlp-http, containerPort: 4318 }
             - { name: ui, containerPort: 16686 }
