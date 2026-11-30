@@ -9,8 +9,10 @@ patches:
         path: /metadata/annotations
         value:
           linkerd.io/inject: enabled
-          # Anything without an explicit authorization must at least present a mesh identity.
-          config.linkerd.io/default-inbound-policy: all-authenticated
+          # Ports WITHOUT a Server (the proxy's own admin/probe port) accept in-cluster callers,
+          # so the kubelet can probe the sidecar. Every application port HAS a Server
+          # (policies.yaml), and a Server only lets through what an AuthorizationPolicy allows.
+          config.linkerd.io/default-inbound-policy: cluster-unauthenticated
           # Native sidecars: the proxy exits with the migration Job instead of keeping it alive.
           config.alpha.linkerd.io/proxy-enable-native-sidecar: "true"
 resources:
