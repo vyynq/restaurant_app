@@ -72,7 +72,9 @@ export function createAuth(plugins: BetterAuthPlugin[] = []) {
 
     advanced: {
       database: { generateId: "uuid" },
-      useSecureCookies: process.env.NODE_ENV === "production",
+      // Secure cookies follow the app URL, not NODE_ENV: `npm start` on http://localhost
+      // would otherwise set Secure cookies that Safari rejects over plain HTTP.
+      useSecureCookies: (process.env.BETTER_AUTH_URL ?? "").startsWith("https://"),
     },
     telemetry: { enabled: false },
     plugins,

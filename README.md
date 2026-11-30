@@ -49,7 +49,11 @@ The `auth_*` tables are created by `migrations/0003_auth.sql`. Each account is l
 restaurant (`memberships`, owner or chef role); `getCurrentContext()` is the only place that
 turns a session into a restaurant. `src/proxy.ts` redirects to `/sign-in` when there is no
 cookie, but the real check happens on the server for every page and API route.
-Rate limiting: 5 sign-in attempts and 3 sign-ups per minute.
+Rate limiting: 5 sign-in attempts and 3 sign-ups per minute. Cookies are `Secure` only when
+`BETTER_AUTH_URL` is `https://` (Safari rejects Secure cookies on plain-HTTP localhost).
+
+The server checks its configuration at startup (`src/instrumentation.ts`) and exits with the
+list of missing or invalid variables.
 
 ## Multi-tenant security
 
