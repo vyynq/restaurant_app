@@ -22,6 +22,16 @@ configMapGenerator:
     literals:
       - BETTER_AUTH_URL=http://localhost:8080 # becomes the public https URL at go-live
 patches:
+  # Sync order for Argo CD: identities, configuration and network rules first (-3), then the
+  # database (-2), the migration hook (-1) and the application (0).
+  - target: { kind: "ServiceAccount|ConfigMap|NetworkPolicy|Server|AuthorizationPolicy|MeshTLSAuthentication|NetworkAuthentication" }
+    patch: |-
+      apiVersion: v1
+      kind: Any
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-wave: "-3"
   # Images are private: the kubelet pulls with a read-only registry token.
   - target: { kind: ServiceAccount }
     patch: |-
