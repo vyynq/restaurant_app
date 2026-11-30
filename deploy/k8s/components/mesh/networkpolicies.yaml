@@ -15,8 +15,8 @@ spec:
           podSelector: { matchLabels: { k8s-app: kube-dns } }
       ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
 ---
-# Opaque TCP (PostgreSQL) travels between proxies on the inbound proxy port 4143 instead of
-# 5432 ("opaque transport"), so the database flows need that port too. Same peers as before.
+# Between meshed pods, proxies connect to the inbound proxy port 4143 rather than the
+# service port, so each allowed flow also needs 4143. Same peers as the base policies.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: postgres-opaque-transport }
@@ -40,4 +40,30 @@ spec:
   policyTypes: [Egress]
   egress:
     - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: postgres } } }]
+      ports: [{ port: 4143 }]
+---
+# Same for the worker's HTTP calls: meshed proxies talk to each other on port 4143.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: services-mesh-transport }
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [sandbox, extraction] }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: worker } } }]
+      ports: [{ port: 4143 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: worker-mesh-transport }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: worker } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: [sandbox, extraction] }
       ports: [{ port: 4143 }]
