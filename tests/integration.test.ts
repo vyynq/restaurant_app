@@ -264,7 +264,8 @@ describe.skipIf(!enabled)("database integration", async () => {
     it("app_user can enqueue and consume a pg-boss job", async () => {
       const boss = createBoss();
       await boss.start();
-      const id = await boss.send(QUEUES.extractInvoice, { restaurantId: a, invoiceId: randomUUID() });
+      // Highest priority: fetched first even if other jobs are waiting in a local database.
+      const id = await boss.send(QUEUES.extractInvoice, { restaurantId: a, invoiceId: randomUUID() }, { priority: 1000 });
       expect(id).toBeTruthy();
       const [job] = await boss.fetch(QUEUES.extractInvoice);
       expect(job?.id).toBe(id);
