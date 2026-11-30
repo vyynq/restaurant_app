@@ -1,86 +1,138 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
-import { getDishMargins } from "@/server/margins";
-import type { MenuClass } from "@/domain/costing";
+import { ArrowRight, FileText, Store } from "lucide-react";
+import { Card, EmptyState, PageHeader, Skeleton, Stat } from "@/components/ui";
+import { InvoiceStatusBadge, MenuClassBadge } from "@/components/labels";
+import { getCurrentRestaurantId } from "@/server/current-restaurant";
+import { getOverview } from "@/server/queries";
+import { cn, dateTime, eur, pct } from "@/lib/format";
 
-const CLASS_LABEL: Record<MenuClass, { label: string; hint: string }> = {
-  star: { label: "Star", hint: "populaire et rentable : à mettre en avant" },
-  plowhorse: { label: "Locomotive", hint: "populaire mais peu rentable : revoir prix ou recette" },
-  puzzle: { label: "Énigme", hint: "rentable mais peu vendu : mieux le présenter" },
-  dog: { label: "Poids mort", hint: "ni populaire ni rentable : à retirer ?" },
-};
-
-const eur = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
-
-export default function Home() {
+export default function OverviewPage() {
   return (
-    <main className="mx-auto w-full max-w-5xl px-6 py-10">
-      <h1 className="text-2xl font-semibold">Copilote de marge</h1>
-      <p className="mt-1 text-neutral-500">La marge réelle de chaque plat, à partir de vos factures.</p>
-      <Suspense fallback={<p className="mt-8 text-neutral-500">Calcul des marges…</p>}>
-        <MarginTable />
+    <>
+      <PageHeader title="Vue d'ensemble" description="Vos marges et vos achats, mis à jour à chaque facture reçue." />
+      <Suspense fallback={<OverviewSkeleton />}>
+        <Overview />
       </Suspense>
-    </main>
+    </>
   );
 }
 
-async function MarginTable() {
-  await connection(); // rendu à chaque requête : les données changent avec chaque facture
+async function Overview() {
+  await connection();
+  const restaurantId = getCurrentRestaurantId();
+  if (!restaurantId) return <NoRestaurant />;
+  const o = await getOverview(restaurantId);
 
-  // Temporaire, en attendant l'authentification : restaurant de démo fixé par l'environnement.
-  const restaurantId = process.env.DEMO_RESTAURANT_ID;
-  if (!restaurantId) {
-    return (
-      <p className="mt-8 rounded-lg border border-neutral-300 p-4 dark:border-neutral-700">
-        Lancez <code>npm run db:seed</code> puis renseignez <code>DEMO_RESTAURANT_ID</code> dans <code>.env</code>.
-      </p>
-    );
-  }
-
-  const { threshold, rows } = await getDishMargins(restaurantId);
+  const ranked = [...o.dishes].sort((a, b) => b.marginPct - a.marginPct);
 
   return (
-    <section className="mt-8">
-      <p className="mb-3 text-sm text-neutral-500">
-        Seuil d&apos;alerte : marge inférieure à {threshold} % du prix HT.
-      </p>
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
-        <table className="w-full text-sm">
-          <thead className="bg-neutral-50 text-left dark:bg-neutral-900">
-            <tr>
-              <th className="px-4 py-3 font-medium">Plat</th>
-              <th className="px-4 py-3 text-right font-medium">Prix HT</th>
-              <th className="px-4 py-3 text-right font-medium">Coût matière</th>
-              <th className="px-4 py-3 text-right font-medium">Marge</th>
-              <th className="px-4 py-3 text-right font-medium">Marge %</th>
-              <th className="px-4 py-3 text-right font-medium">Vendus</th>
-              <th className="px-4 py-3 font-medium">Carte</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t border-neutral-200 dark:border-neutral-800">
-                <td className="px-4 py-3">
-                  {r.name}
-                  {r.warnings.map((w) => (
-                    <div key={w} className="text-xs text-amber-600">{w}</div>
-                  ))}
-                </td>
-                <td className="px-4 py-3 text-right tabular-nums">{eur(r.priceHt)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{eur(r.cost)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{eur(r.margin)}</td>
-                <td className={`px-4 py-3 text-right tabular-nums ${r.belowThreshold ? "font-semibold text-red-600" : ""}`}>
-                  {r.marginPct.toLocaleString("fr-FR")} %
-                </td>
-                <td className="px-4 py-3 text-right tabular-nums">{r.qtySold}</td>
-                <td className="px-4 py-3" title={r.menuClass ? CLASS_LABEL[r.menuClass].hint : undefined}>
-                  {r.menuClass ? CLASS_LABEL[r.menuClass].label : "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat
+          label="Marge brute moyenne"
+          value={o.marginPct === null ? "—" : pct(o.marginPct)}
+          hint="pondérée par les ventes"
+          tone={o.marginPct !== null && o.marginPct < o.threshold ? "bad" : undefined}
+        />
+        <Stat label="Coût matière" value={o.foodCostPct === null ? "—" : pct(o.foodCostPct)} hint="du chiffre d'affaires HT" />
+        <Stat label="Achats ce mois-ci" value={eur(o.spendThisMonth)} hint={`${o.documentsThisMonth} document${o.documentsThisMonth > 1 ? "s" : ""} reçu${o.documentsThisMonth > 1 ? "s" : ""}`} />
+        <Stat
+          label="Factures à vérifier"
+          value={String(o.invoicesToReview)}
+          hint={o.invoicesToReview > 0 ? "lues, en attente de validation" : "tout est à jour"}
+        />
       </div>
-    </section>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card
+          title="Marge par plat"
+          className="lg:col-span-3"
+          flush
+          action={<Link href="/carte" className="flex items-center gap-1 text-xs text-fg-muted hover:text-fg">Tout voir <ArrowRight className="size-3" /></Link>}
+        >
+          {ranked.length === 0 ? (
+            <EmptyState icon={<Store className="size-5" />} title="Aucun plat" description="Importez votre carte pour calculer vos marges." />
+          ) : (
+            <ul className="divide-y divide-border">
+              {ranked.slice(0, 6).map((d) => (
+                <li key={d.id} className="flex items-center gap-4 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{d.name}</p>
+                    <p className="text-xs text-fg-muted tabular-nums">{eur(d.cost)} de matière pour {eur(d.priceHt)} HT</p>
+                  </div>
+                  <div className="hidden w-32 sm:block">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-bg-muted">
+                      <div
+                        className={cn("h-full rounded-full", d.belowThreshold ? "bg-red-500" : "bg-accent")}
+                        style={{ width: `${Math.max(0, Math.min(100, d.marginPct))}%` }}
+                      />
+                    </div>
+                  </div>
+                  <span className={cn("w-16 text-right text-sm font-medium tabular-nums", d.belowThreshold && "text-red-600 dark:text-red-400")}>
+                    {pct(d.marginPct)}
+                  </span>
+                  <span className="hidden w-24 text-right md:block"><MenuClassBadge value={d.menuClass} /></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card
+          title="Derniers documents"
+          className="lg:col-span-2"
+          flush
+          action={<Link href="/documents" className="flex items-center gap-1 text-xs text-fg-muted hover:text-fg">Tout voir <ArrowRight className="size-3" /></Link>}
+        >
+          {o.recentDocuments.length === 0 ? (
+            <EmptyState icon={<FileText className="size-5" />} title="Aucun document" description="Vos factures apparaîtront ici dès réception." />
+          ) : (
+            <ul className="divide-y divide-border">
+              {o.recentDocuments.map((d) => (
+                <li key={d.id}>
+                  <Link href={`/documents/${d.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-bg-subtle">
+                    <FileText className="size-4 shrink-0 text-fg-muted" strokeWidth={1.75} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm">{d.filename}</p>
+                      <p className="text-xs text-fg-muted">{dateTime(d.receivedAt)}</p>
+                    </div>
+                    <InvoiceStatusBadge status={d.invoiceStatus} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </div>
   );
 }
+
+function NoRestaurant() {
+  return (
+    <Card>
+      <EmptyState
+        icon={<Store className="size-5" />}
+        title="Aucun restaurant configuré"
+        description="Lancez npm run db:seed, puis renseignez DEMO_RESTAURANT_ID dans le fichier .env."
+      />
+    </Card>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[106px] rounded-xl" />)}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Skeleton className="h-80 rounded-xl lg:col-span-3" />
+        <Skeleton className="h-80 rounded-xl lg:col-span-2" />
+      </div>
+    </div>
+  );
+}
+

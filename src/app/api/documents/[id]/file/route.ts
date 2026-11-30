@@ -1,0 +1,37 @@
+import { getCurrentRestaurantId } from "@/server/current-restaurant";
+import { getDocument } from "@/server/queries";
+import { storeFromEnv } from "@/server/storage";
+
+const PREVIEWABLE = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+
+/** Renvoie l'original, tel que reçu. Le RLS garantit qu'on ne lit que ses propres documents. */
+export async function GET(request: Request, ctx: RouteContext<"/api/documents/[id]/file">) {
+  const restaurantId = getCurrentRestaurantId();
+  if (!restaurantId) return new Response("Non autorisé", { status: 401 });
+
+  const { id } = await ctx.params;
+  const data = await getDocument(restaurantId, id);
+  if (!data) return new Response("Introuvable", { status: 404 });
+  const { doc } = data;
+
+  let body: Buffer;
+  try {
+    body = await storeFromEnv().get(doc.storageKey);
+  } catch (err) {
+    console.error(`[documents] fichier absent du stockage pour ${doc.id}`, err);
+    return new Response("Fichier introuvable dans le stockage", { status: 404 });
+  }
+  const inline = new URL(request.url).searchParams.has("inline") && PREVIEWABLE.has(doc.mimeType);
+  const name = encodeURIComponent(doc.filename);
+
+  return new Response(new Uint8Array(body), {
+    headers: {
+      "Content-Type": PREVIEWABLE.has(doc.mimeType) ? doc.mimeType : "application/octet-stream",
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`,
+      "X-Content-Type-Options": "nosniff",
+      // Un document reçu d'un tiers n'exécute aucun script dans notre origine.
+      "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
+      "Cache-Control": "private, max-age=3600",
+    },
+  });
+}
