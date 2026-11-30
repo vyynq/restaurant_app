@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs Linkerd (CNI plugin + control plane) on the current cluster.
-# The CLI is downloaded from the GitHub release and checked against its published SHA-256.
+# The CLI is downloaded from the GitHub release and checked against a pinned SHA-256.
 # With the CNI plugin, meshed pods need no privileged init container: they stay compatible
 # with Pod Security "restricted".
 set -euo pipefail
@@ -8,32 +8,28 @@ set -euo pipefail
 OS=$(uname -s | tr '[:upper:]' '[:lower:]'); ARCH=$(uname -m)
 case "$ARCH" in x86_64) ARCH=amd64 ;; aarch64|arm64) ARCH=arm64 ;; esac
 
-# The newest edge release that already ships a CLI for this platform (assets are uploaded a
-# while after the tag), unless LINKERD_VERSION pins one.
-RELEASES=$(curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} \
-  "https://api.github.com/repos/linkerd/linkerd2/releases?per_page=30")
-URLS=$(printf '%s' "$RELEASES" | grep -o '"browser_download_url": *"[^"]*"' | sed 's/.*"\(https[^"]*\)"/\1/')
-if [ -z "${LINKERD_VERSION:-}" ]; then
-  LINKERD_VERSION=$(printf '%s\n' "$URLS" | grep -E "/download/edge-[^/]+/linkerd2-cli-edge-[^/]+-$OS-$ARCH\$" \
-    | head -1 | sed 's#.*/download/\([^/]*\)/.*#\1#')
-fi
-[ -n "$LINKERD_VERSION" ] || { echo "no Linkerd release found for $OS-$ARCH"; exit 1; }
+# Pinned release and SHA-256 of each CLI binary, like the GitHub Actions pinned to commits:
+# a tampered or replaced download is refused. Linkerd edge releases publish no checksum
+# file, so the digests were recorded when the version was chosen. To upgrade, change the
+# version and the four digests together (sha256sum of each downloaded binary).
+LINKERD_VERSION=edge-26.11.3
+case "$OS-$ARCH" in
+  linux-amd64)  ASSET_SUFFIX=linux-amd64;  SHA=474466af61cb16b1d411032e75fe758055c8f31354bbd54be658ea8ff9055cb0 ;;
+  linux-arm64)  ASSET_SUFFIX=linux-arm64;  SHA=8ba38645ea8958fb763e7b040f8dc9c0074ed4eff61b1fc0cc2022c5452c7b3e ;;
+  darwin-arm64) ASSET_SUFFIX=darwin-arm64; SHA=56ea9d82e9ad543b741bd0f0ce83eec2b8e1ddbb61b16895c0b053011f454889 ;;
+  darwin-amd64) ASSET_SUFFIX=darwin;       SHA=a4aaf9fc2cfb00bee2a10686fe811466c7ca432ea8ede35aef7283ba3d0e7ff0 ;;
+  *) echo "unsupported platform $OS-$ARCH"; exit 1 ;;
+esac
 echo "▸ Linkerd $LINKERD_VERSION"
 
 BIN="$HOME/.linkerd2/bin/linkerd-$LINKERD_VERSION"
 if [ ! -x "$BIN" ]; then
   mkdir -p "$(dirname "$BIN")"
-  URL="https://github.com/linkerd/linkerd2/releases/download/$LINKERD_VERSION/linkerd2-cli-$LINKERD_VERSION-$OS-$ARCH"
-  ASSET=$(basename "$URL")
-  # Checksum: "<asset>.sha256", or a checksums file of the release listing the asset.
-  SUMS=$(printf '%s\n' "$URLS" | grep "/download/$LINKERD_VERSION/" | grep -E "($ASSET\.sha256|checksums?[^/]*|sha256sums?[^/]*)$" | head -1)
-  [ -n "$SUMS" ] || { echo "no published checksum for $ASSET: refusing. Assets:"; printf '%s\n' "$URLS" | grep "/download/$LINKERD_VERSION/"; exit 1; }
-  curl -fsSL -o "$BIN.tmp" "$URL"
-  EXPECTED=$(curl -fsSL "$SUMS" | grep -E "$ASSET\$|^[0-9a-f]{64}\$|^[0-9a-f]{64} *\$" | head -1 | awk '{print $1}')
-  [ -n "$EXPECTED" ] || EXPECTED=$(curl -fsSL "$SUMS" | awk 'NR==1{print $1}')
+  curl -fsSL -o "$BIN.tmp" \
+    "https://github.com/linkerd/linkerd2/releases/download/$LINKERD_VERSION/linkerd2-cli-$LINKERD_VERSION-$ASSET_SUFFIX"
   ACTUAL=$( (sha256sum "$BIN.tmp" 2>/dev/null || shasum -a 256 "$BIN.tmp") | awk '{print $1}')
-  [ "$EXPECTED" = "$ACTUAL" ] || { echo "checksum mismatch for $URL"; rm -f "$BIN.tmp"; exit 1; }
-  echo "  checksum verified ($ACTUAL)"
+  [ "$SHA" = "$ACTUAL" ] || { echo "checksum mismatch: got $ACTUAL"; rm -f "$BIN.tmp"; exit 1; }
+  echo "  checksum verified"
   chmod +x "$BIN.tmp" && mv "$BIN.tmp" "$BIN"
 fi
 L="$BIN"
