@@ -36,7 +36,7 @@ Last review: 2026-11-30.
 
 | ID | Threat | Mitigations in place | Still open |
 |---|---|---|---|
-| **T1** | A tenant reads or modifies another restaurant's data | PostgreSQL RLS on every business table; app connects as `app_user` (`NOBYPASSRLS`); `withTenant()` sets the tenant per transaction; integration tests | Automated cross-tenant fuzzer on every route (in progress) |
+| **T1** | A tenant reads or modifies another restaurant's data | PostgreSQL RLS on every business table; app connects as `app_user` (`NOBYPASSRLS`); `withTenant()` sets the tenant per transaction; integration tests; **cross-tenant fuzzer in CI** (`npm run test:tenants`): every route from the build manifest, planted canaries, positive control, validated by mutation testing (RLS disabled → 5 leaks caught) | — |
 | **T2** | Account takeover (brute force, credential stuffing) | scrypt hashing; 5 sign-in attempts / minute; generic error messages; `httpOnly` + `SameSite=Lax` cookies, `Secure` over HTTPS | Email verification, MFA, alerting on brute force |
 | **T3** | Session theft or fixation | Server-validated sessions, 30-day expiry; signed 5-minute cookie cache | Security headers (CSP, HSTS) |
 | **T4** | Open redirect after sign-in | `safeNext()` only accepts internal paths; tested in a browser | — |

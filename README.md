@@ -68,7 +68,12 @@ not by application code:
 - without a tenant, a query sees no rows. A missing `WHERE` cannot expose another
   restaurant's data.
 
-`tests/integration.test.ts` checks these guarantees against a real PostgreSQL.
+`tests/integration.test.ts` checks these guarantees against a real PostgreSQL, and
+`npm run test:tenants` (also run in CI) attacks the running app: it discovers every route from the
+build manifest, calls each one as restaurant A with restaurant B's identifiers, and fails if any of
+B's planted canaries shows up. It was validated by disabling RLS on purpose: it caught 5 leaks.
+
+Threat model: [`docs/security.md`](docs/security.md).
 
 ## Document vault
 
