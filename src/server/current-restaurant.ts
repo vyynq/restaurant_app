@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/server/auth";
@@ -10,8 +11,12 @@ export interface CurrentContext {
   role: Role;
 }
 
-/** Session and restaurant of the current request, or null when signed out / without a restaurant. */
-export async function getCurrentContext(): Promise<CurrentContext | null> {
+/**
+ * Session and restaurant of the current request, or null when signed out / without a restaurant.
+ * Memoized per request with React cache(): the layout, the sidebar and the page all call it,
+ * but the session and membership are resolved only once.
+ */
+export const getCurrentContext = cache(async (): Promise<CurrentContext | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const m = await membershipForUser(session.user.id);
@@ -21,7 +26,7 @@ export async function getCurrentContext(): Promise<CurrentContext | null> {
     restaurantId: m.restaurantId,
     role: m.role,
   };
-}
+});
 
 /** For pages: redirects to sign-in when needed. */
 export async function requireContext(): Promise<CurrentContext> {

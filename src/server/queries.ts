@@ -1,16 +1,18 @@
 import "server-only";
+import { cache } from "react";
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import { linesToReview } from "@/domain/invoice";
 import { withTenant } from "@/server/db/tenant";
 import { documents, invoiceLines, invoices, restaurants } from "@/server/db/schema";
 import { getDishMargins } from "@/server/margins";
 
-export async function getRestaurant(restaurantId: string) {
+/** Memoized per request: the sidebar and the documents page both need it. */
+export const getRestaurant = cache(async (restaurantId: string) => {
   const [r] = await withTenant(restaurantId, (tx) =>
     tx.select({ id: restaurants.id, name: restaurants.name, inboxToken: restaurants.inboxToken })
       .from(restaurants));
   return r ?? null;
-}
+});
 
 export type InvoiceStatus = (typeof invoices.$inferSelect)["status"];
 

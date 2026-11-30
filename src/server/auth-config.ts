@@ -35,6 +35,10 @@ export function createAuth(plugins: BetterAuthPlugin[] = []) {
       fields: { expiresAt: "expires_at", ipAddress: "ip_address", userAgent: "user_agent", userId: "user_id", ...ts },
       expiresIn: 60 * 60 * 24 * 30, // 30 days
       updateAge: 60 * 60 * 24, // extended at most once a day
+      // Signed copy of the session in a cookie: most requests skip the database lookup.
+      // Trade-off: a session revoked from another device stays usable for up to 5 minutes
+      // (signing out on this device clears the cookie immediately).
+      cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
     account: {
       modelName: "auth_account",
