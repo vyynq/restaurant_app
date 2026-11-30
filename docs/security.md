@@ -44,9 +44,9 @@ Last review: 2026-11-30.
 | **T6** | Malicious file exploits the parser (PDF, image, XML) | Type and size checks; original never executed in our origin (`Content-Security-Policy: sandbox`, `nosniff`) | Sandboxed parsing, PDF disarm, antivirus / YARA |
 | **T7** | **Indirect prompt injection** in a document falsifies extracted prices | Output validated by a strict schema; totals cross-checked; low-confidence lines flagged | Adversarial corpus, guard layer comparing with price history, red-team harness |
 | **T8** | Data readable from a leaked backup or bucket | Object storage private, server-side encryption on S3 | Per-restaurant envelope encryption; crypto-shredding on deletion |
-| **T9** | Compromised dependency or build | Lockfile; CI on every push | Dependabot, secret scanning, SBOM, signed images with provenance |
+| **T9** | Compromised dependency or build | Lockfile; Dependabot (npm, actions, Docker); `npm audit` gate (high+) in CI; actions pinned to commit SHAs; unused dependencies removed; distroless non-root images; Trivy scan (critical); SBOM and SLSA provenance attached to images; images signed keyless with cosign and verified in CI | Refuse unsigned images at deploy time (phase 2) |
 | **T10** | Attack goes unnoticed | — | Security event log, detection rules, honeytokens |
-| **T11** | Secrets committed to the repo | `.env` git-ignored; startup configuration check | gitleaks in CI |
+| **T11** | Secrets committed to the repo | `.env` git-ignored; startup configuration check; gitleaks on the full history in CI | — |
 | **T12** | Denial of service on intake or uploads | Body size limits; 20 files per upload; queue with retries | Per-tenant quotas, reverse-proxy limits |
 
 ## Out of scope (for now)

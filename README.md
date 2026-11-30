@@ -98,6 +98,26 @@ Required headers: `x-inbound-timestamp` (Unix seconds) and `x-inbound-signature`
 Requests older than 5 minutes are rejected (replay protection). Small signature logos are
 ignored. In production, also cap the request size at the reverse proxy.
 
+## Software supply chain
+
+Every push runs lint, types, tests, the tenant fuzzer, `npm audit` (high and critical) and
+gitleaks on the full history. Third-party actions are pinned to commit SHAs and kept up to date by
+Dependabot. The `Dockerfile` builds two distroless, non-root images:
+
+| Image | Contents |
+|---|---|
+| `ghcr.io/vyynq/restaurant_app/app` | Next.js standalone server |
+| `ghcr.io/vyynq/restaurant_app/worker` | Worker and migrations bundled into single files, no `node_modules` |
+
+Images are scanned with Trivy, published with an SBOM and SLSA provenance, signed keyless with
+cosign (Sigstore) and their signature is verified in CI. To verify an image yourself:
+
+```bash
+cosign verify ghcr.io/vyynq/restaurant_app/app:latest \
+  --certificate-identity-regexp '^https://github.com/vyynq/restaurant_app/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Decisions, principles, roadmap
 
 - Architecture decisions: [`docs/decisions/`](docs/decisions/README.md)
