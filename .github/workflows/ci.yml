@@ -160,13 +160,101 @@ jobs:
           kubectl -n kube-system logs ds/kindnet --tail=40 || true
           kubectl get ns linkerd --show-labels || true
 
+  gitops:
+    name: Production rehearsal (Argo CD, signed images, mesh, admission)
+    # The exact production stack on a throwaway cluster, deploying THIS commit through GitOps.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: read
+    env:
+      GHCR_USER: ${{ github.actor }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Platform (cluster, Linkerd, Kyverno)
+        run: |
+          kind create cluster --name copilote --wait 120s
+          deploy/k8s/mesh-up.sh
+          deploy/k8s/policy-up.sh
+      - name: Secrets and registry access (OpenBao in production)
+        run: |
+          deploy/k8s/make-secrets.sh
+          kubectl -n copilote create secret docker-registry ghcr-pull --docker-server=ghcr.io \
+            --docker-username="$GHCR_USER" --docker-password="$GHCR_TOKEN"
+      - name: Argo CD deploys this commit from Git
+        env:
+          REVISION: ${{ github.sha }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: deploy/argocd/argocd-up.sh && deploy/argocd/wait-synced.sh
+      - name: Every running image is ours, pinned by digest
+        run: |
+          images=$(kubectl -n copilote get pods -o jsonpath='{range .items[*]}{range .spec.initContainers[*]}{.image}{"\n"}{end}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' | sort -u)
+          echo "$images"
+          bad=$(echo "$images" | grep -v '^cr.l5d.io/linkerd/' | grep -v '^ghcr.io/${{ github.repository }}/.*@sha256:' || true)
+          [ -z "$bad" ] || { echo "not pinned or not ours: $bad"; exit 1; }
+      - name: Isolation and mesh checks on the production stack
+        run: deploy/k8s/test-isolation.sh && deploy/k8s/test-mesh.sh
+      - name: Drift is reverted (selfHeal)
+        run: |
+          kubectl -n copilote delete networkpolicy sandbox
+          for i in $(seq 1 30); do
+            kubectl -n copilote get networkpolicy sandbox >/dev/null 2>&1 && { echo "✓ Argo CD restored the deleted NetworkPolicy after ~$((i*5))s"; exit 0; }
+            sleep 5
+          done
+          echo "✗ drift not reverted"; exit 1
+      - name: An invoice crosses the production pipeline
+        run: |
+          kubectl -n copilote port-forward svc/app 8080:80 > /tmp/pf-app.log 2>&1 &
+          kubectl -n copilote port-forward svc/postgres 15432:5432 > /tmp/pf-pg.log 2>&1 &
+          secret() { kubectl -n copilote get secret "$1" -o "jsonpath={.data.$2}" | base64 -d; }
+          APP_PW=$(secret migrate-secrets APP_DB_PASSWORD); MASTER=$(secret app-secrets MASTER_KEY); AUTH=$(secret app-secrets BETTER_AUTH_SECRET)
+          for v in "$APP_PW" "$MASTER" "$AUTH"; do echo "::add-mask::$v"; done
+          export APP_DATABASE_URL="postgres://app_user:$APP_PW@localhost:15432/copilote" MASTER_KEY="$MASTER" \
+            BETTER_AUTH_SECRET="$AUTH" BETTER_AUTH_URL=http://localhost:8080 FUZZ_BASE_URL=http://localhost:8080
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/api/health && break; sleep 1; done
+          npx tsx scripts/e2e-invoice.ts
+      - name: State on failure
+        if: failure()
+        run: |
+          kubectl -n argocd get application copilote -o yaml | tail -60 || true
+          kubectl get pods -A -o wide || true
+          kubectl -n copilote get events --sort-by=.lastTimestamp | tail -40 || true
+          kubectl get policyreports -A 2>/dev/null | tail -20 || true
+
+  promote:
+    name: Promote to production (GitOps commit)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [cluster, gitops]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Pin the production overlay to this commit's images
+        run: |
+          sed -i -E "s#(newName: ghcr.io/vyynq/restaurant_app/[a-z]+, newTag: )[^ }]+#\1${{ github.sha }}#" deploy/k8s/overlays/prod/kustomization.yaml
+          git diff --stat
+          git config user.name "copilote-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git commit -am "deploy: promote ${GITHUB_SHA::7} to production" || exit 0
+          git pull --rebase -q origin main && git push origin HEAD:main
+
   image:
     name: Image (${{ matrix.target }})
     needs: [check, secrets]
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        target: [app, worker, sandbox, extraction]
+        target: [app, worker, sandbox, extraction, postgres]
     permissions:
       contents: read
       packages: write # push to GitHub Container Registry

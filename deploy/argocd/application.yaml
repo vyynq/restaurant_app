@@ -1,0 +1,27 @@
+# GitOps: the cluster converges to deploy/k8s/overlays/prod on main. Nobody runs kubectl
+# apply in production; every change is a reviewed, signed-off commit, and manual drift
+# (an edited Deployment, a deleted NetworkPolicy) is reverted automatically (selfHeal).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: copilote
+  namespace: argocd
+spec:
+  project: copilote
+  source:
+    repoURL: https://github.com/vyynq/restaurant_app
+    targetRevision: main
+    path: deploy/k8s/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: copilote
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

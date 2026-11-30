@@ -5,7 +5,8 @@ kind: Kustomization
 namespace: copilote
 resources:
   - ../../base
-  - postgres.yaml
+components:
+  - ../../components/in-cluster-postgres
 images:
   - { name: copilote/app, newName: copilote/app, newTag: dev }
   - { name: copilote/worker, newName: copilote/worker, newTag: dev }

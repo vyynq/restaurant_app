@@ -5,6 +5,7 @@
 #                any PDF parser (rendering is delegated to the sandbox through SANDBOX_URL)
 #   sandbox    — renders untrusted PDFs with poppler; holds no secret at all
 #   extraction — calls the AI model; holds only the AI key
+#   postgres   — upstream PostgreSQL, re-published so that it is scanned and signed too
 # All run as non-root. Everything but the sandbox is distroless (no shell, no package manager).
 
 FROM node:22-bookworm-slim AS build
@@ -57,3 +58,7 @@ COPY --from=build /app/dist/src/services/extraction.mjs ./extraction.mjs
 USER nonroot
 EXPOSE 8082
 CMD ["extraction.mjs"]
+
+# PostgreSQL, re-published through our pipeline: scanned by Trivy, signed by CI, so the
+# cluster's admission policy can require signatures on every image, the database included.
+FROM postgres:16-alpine AS postgres

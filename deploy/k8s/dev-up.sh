@@ -39,25 +39,7 @@ if [ "${MESH:-}" = 1 ]; then
   OVERLAY=deploy/k8s/overlays/dev-mesh
 fi
 
-echo "▸ namespace and secrets (random, generated once, never written to disk)"
-kubectl apply -f deploy/k8s/base/namespace.yaml >/dev/null
-if ! kubectl -n "$NS" get secret postgres-owner >/dev/null 2>&1; then
-  OWNER=$(openssl rand -hex 16); APP=$(openssl rand -hex 16); DET=$(openssl rand -hex 16)
-  MASTER=$(openssl rand -base64 32); AUTH=$(openssl rand -base64 32); INBOUND=$(openssl rand -hex 32)
-  DB=postgres:5432/copilote
-  kubectl -n "$NS" create secret generic postgres-owner --from-literal=password="$OWNER"
-  kubectl -n "$NS" create secret generic migrate-secrets \
-    --from-literal=DATABASE_URL="postgres://owner:$OWNER@$DB" \
-    --from-literal=APP_DB_PASSWORD="$APP" --from-literal=DETECTOR_DB_PASSWORD="$DET"
-  kubectl -n "$NS" create secret generic app-secrets \
-    --from-literal=APP_DATABASE_URL="postgres://app_user:$APP@$DB" \
-    --from-literal=BETTER_AUTH_SECRET="$AUTH" --from-literal=MASTER_KEY="$MASTER" \
-    --from-literal=INBOUND_EMAIL_SECRET="$INBOUND"
-  kubectl -n "$NS" create secret generic worker-secrets \
-    --from-literal=APP_DATABASE_URL="postgres://app_user:$APP@$DB" \
-    --from-literal=MASTER_KEY="$MASTER" \
-    --from-literal=DETECTOR_DATABASE_URL="postgres://security_detector:$DET@$DB"
-fi
+deploy/k8s/make-secrets.sh
 
 echo "▸ deploy"
 kubectl -n "$NS" delete job migrate --ignore-not-found >/dev/null

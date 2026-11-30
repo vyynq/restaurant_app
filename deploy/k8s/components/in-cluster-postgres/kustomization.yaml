@@ -1,0 +1,6 @@
+# PostgreSQL inside the cluster: local clusters, CI, and the single-VM production (with
+# backups, see docs/roadmap.md). A managed database would replace this component.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - postgres.yaml

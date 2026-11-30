@@ -56,5 +56,7 @@ sleep 3
 s=$(status app);    [ "$s" = 403 ] && ok "app → sandbox refused by identity policy ($s)" || ko "app → sandbox answered $s, expected 403"
 s=$(status worker); [ "$s" = 415 ] && ok "worker → sandbox still served ($s: reached the service)" || ko "worker → sandbox answered $s, expected 415"
 kubectl -n "$NS" delete networkpolicy sandbox-wide-open app-egress-wide-open >/dev/null
-kubectl apply -k "$(dirname "$0")/overlays/dev-mesh" >/dev/null # restore
+# Restore: under Argo CD, selfHeal does it (and is tested separately); otherwise re-apply.
+kubectl -n argocd get application copilote >/dev/null 2>&1 \
+  || kubectl apply -k "$(dirname "$0")/overlays/dev-mesh" >/dev/null
 exit $fail

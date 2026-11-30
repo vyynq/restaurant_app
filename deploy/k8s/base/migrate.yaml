@@ -1,10 +1,12 @@
-# Schema migrations, run with the owner role before a rollout (Argo CD: PreSync hook).
+# Schema migrations with the owner role. Under Argo CD it is a Sync hook in wave -1: after
+# the database (wave -2), before the application (wave 0); a failed migration stops the sync.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: migrate
   annotations:
-    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
   backoffLimit: 6

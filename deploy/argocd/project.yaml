@@ -1,0 +1,31 @@
+# Argo CD project: what this application is ALLOWED to deploy, whatever the repository says.
+# A compromised commit cannot create cluster-wide objects (ClusterRoles, webhooks, CRDs) or
+# touch another namespace: Argo CD refuses the sync.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: copilote
+  namespace: argocd
+spec:
+  description: Copilote application
+  sourceRepos: ["https://github.com/vyynq/restaurant_app"]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: copilote }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+  namespaceResourceWhitelist:
+    - { group: "", kind: ServiceAccount }
+    - { group: "", kind: Service }
+    - { group: "", kind: ConfigMap }
+    - { group: "", kind: PersistentVolumeClaim }
+    - { group: apps, kind: Deployment }
+    - { group: apps, kind: StatefulSet }
+    - { group: batch, kind: Job }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: policy.linkerd.io, kind: Server }
+    - { group: policy.linkerd.io, kind: AuthorizationPolicy }
+    - { group: policy.linkerd.io, kind: MeshTLSAuthentication }
+    - { group: policy.linkerd.io, kind: NetworkAuthentication }
+    - { group: external-secrets.io, kind: ExternalSecret }
+    - { group: external-secrets.io, kind: SecretStore }
+  # Secrets are deliberately NOT in the list: they never come from Git.

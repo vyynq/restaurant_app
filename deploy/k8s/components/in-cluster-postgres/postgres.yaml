@@ -1,9 +1,14 @@
-# In-cluster PostgreSQL for local clusters and CI only. Production uses a managed or
-# dedicated database; the NetworkPolicies select it by the same label.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: postgres }
+automountServiceAccountToken: false
+---
+# In-cluster PostgreSQL. The NetworkPolicies and Linkerd policies select it by its label.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: postgres
+  annotations: { argocd.argoproj.io/sync-wave: "-2" }
   labels: { app.kubernetes.io/name: postgres }
 spec:
   serviceName: postgres
@@ -13,7 +18,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: postgres }
     spec:
-      automountServiceAccountToken: false
+      serviceAccountName: postgres
       securityContext:
         runAsNonRoot: true
         runAsUser: 70 # "postgres" in the Alpine image
@@ -57,6 +62,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: postgres
+  annotations: { argocd.argoproj.io/sync-wave: "-2" }
   labels: { app.kubernetes.io/name: postgres }
 spec:
   selector: { app.kubernetes.io/name: postgres }

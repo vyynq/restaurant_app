@@ -1,0 +1,30 @@
+# Production: what Argo CD deploys (deploy/argocd/application.yaml). Images come from our
+# registry, signed by CI (Kyverno refuses anything else) and pinned per commit; the CI
+# "promote" job updates the tags below after the full test suite passed on a cluster.
+# Secrets are not here: External Secrets syncs them from OpenBao (deploy/secrets).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: copilote
+resources:
+  - ../../base
+components:
+  - ../../components/in-cluster-postgres
+  - ../../components/mesh
+images:
+  - { name: copilote/app, newName: ghcr.io/vyynq/restaurant_app/app, newTag: latest }
+  - { name: copilote/worker, newName: ghcr.io/vyynq/restaurant_app/worker, newTag: latest }
+  - { name: copilote/sandbox, newName: ghcr.io/vyynq/restaurant_app/sandbox, newTag: latest }
+  - { name: copilote/extraction, newName: ghcr.io/vyynq/restaurant_app/extraction, newTag: latest }
+  - { name: postgres, newName: ghcr.io/vyynq/restaurant_app/postgres, newTag: latest }
+configMapGenerator:
+  - name: copilote-config
+    behavior: merge
+    literals:
+      - BETTER_AUTH_URL=http://localhost:8080 # becomes the public https URL at go-live
+patches:
+  # Images are private: the kubelet pulls with a read-only registry token.
+  - target: { kind: ServiceAccount }
+    patch: |-
+      - op: add
+        path: /imagePullSecrets
+        value: [{ name: ghcr-pull }]
