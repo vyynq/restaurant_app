@@ -139,6 +139,17 @@ jobs:
           kubectl -n copilote logs job/migrate --tail=40 || true
           for p in $(kubectl -n copilote get pods -o name); do echo "--- $p linkerd-proxy"; kubectl -n copilote logs "$p" -c linkerd-proxy --tail=25 2>/dev/null || true; done
           kubectl -n linkerd logs deploy/linkerd-identity -c identity --tail=30 || true
+          kubectl -n kube-system logs ds/kindnet --tail=40 || true
+          kubectl get ns linkerd --show-labels || true
+          if [ "${{ matrix.mesh }}" = 1 ]; then
+            echo "--- experiment: without the mesh egress policy's port restriction"
+            kubectl -n copilote patch networkpolicy allow-mesh-control-plane --type=json \
+              -p '[{"op":"remove","path":"/spec/egress/0/ports"}]' || true
+            sleep 45; kubectl -n copilote get pods || true
+            echo "--- experiment: without default-deny"
+            kubectl -n copilote delete networkpolicy default-deny-all || true
+            sleep 45; kubectl -n copilote get pods || true
+          fi
 
   image:
     name: Image (${{ matrix.target }})
