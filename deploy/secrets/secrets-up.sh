@@ -58,7 +58,6 @@ kubectl -n openbao wait --for=condition=Ready pod/openbao-0 --timeout=120s >/dev
 
 echo "▸ configuration"
 bao_auth 'bao secrets list -format=json | grep -q "\"secret/\"" || bao secrets enable -path=secret kv-v2 >/dev/null'
-bao_auth 'bao audit list -format=json 2>/dev/null | grep -q "file/" || bao audit enable file file_path=/openbao/audit/audit.log >/dev/null'
 # Values are generated INSIDE OpenBao's pod: they never exist on this machine.
 bao_auth 'bao kv get secret/copilote/database >/dev/null 2>&1 || {
   r() { head -c 24 /dev/urandom | od -An -tx1 | tr -d " \n"; }
