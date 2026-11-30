@@ -1,0 +1,56 @@
+# Threat model
+
+Living document: every security control in the code points to a threat ID below (`T1`…), and
+every threat lists what mitigates it today and what is still open.
+Last review: 2026-11-30.
+
+## What we protect
+
+| Asset | Why it matters |
+|---|---|
+| Purchase prices, margins, supplier list | Commercially sensitive: a competitor or a supplier could exploit them |
+| Original documents (invoices, contracts) | Contain names, addresses, bank details of third parties |
+| Accounts and sessions | Access to all of the above |
+| Integrity of computed numbers | A wrong margin leads to a wrong business decision |
+| Availability of intake | A restaurant that loses invoices loses trust |
+
+## Who attacks
+
+| Attacker | Capability | Goal |
+|---|---|---|
+| **Curious or malicious tenant** | Valid account in our app | Read another restaurant's data |
+| **Malicious document sender** | Can email our intake address or get a document uploaded | Exploit the parser, poison the AI extraction, falsify prices |
+| **External attacker** | Internet access to the app | Take over accounts, exploit web vulnerabilities |
+| **Compromised dependency** | Code running inside our build or runtime | Exfiltrate secrets or data |
+| **Insider / leaked backup** | Access to a database dump or the storage bucket | Read data outside the app |
+
+## Entry points
+
+1. Web app and API (`/api/*`, Server Actions)
+2. Email intake webhook (`/api/inbound/email`)
+3. Uploaded and emailed files, read by the worker and an AI model
+4. The build pipeline (dependencies, CI, container images)
+5. Backups and object storage
+
+## Threats
+
+| ID | Threat | Mitigations in place | Still open |
+|---|---|---|---|
+| **T1** | A tenant reads or modifies another restaurant's data | PostgreSQL RLS on every business table; app connects as `app_user` (`NOBYPASSRLS`); `withTenant()` sets the tenant per transaction; integration tests | Automated cross-tenant fuzzer on every route (in progress) |
+| **T2** | Account takeover (brute force, credential stuffing) | scrypt hashing; 5 sign-in attempts / minute; generic error messages; `httpOnly` + `SameSite=Lax` cookies, `Secure` over HTTPS | Email verification, MFA, alerting on brute force |
+| **T3** | Session theft or fixation | Server-validated sessions, 30-day expiry; signed 5-minute cookie cache | Security headers (CSP, HSTS) |
+| **T4** | Open redirect after sign-in | `safeNext()` only accepts internal paths; tested in a browser | — |
+| **T5** | Forged or replayed intake webhook | HMAC-SHA256 signature, 5-minute replay window, constant-time comparison | Secret rotation procedure |
+| **T6** | Malicious file exploits the parser (PDF, image, XML) | Type and size checks; original never executed in our origin (`Content-Security-Policy: sandbox`, `nosniff`) | Sandboxed parsing, PDF disarm, antivirus / YARA |
+| **T7** | **Indirect prompt injection** in a document falsifies extracted prices | Output validated by a strict schema; totals cross-checked; low-confidence lines flagged | Adversarial corpus, guard layer comparing with price history, red-team harness |
+| **T8** | Data readable from a leaked backup or bucket | Object storage private, server-side encryption on S3 | Per-restaurant envelope encryption; crypto-shredding on deletion |
+| **T9** | Compromised dependency or build | Lockfile; CI on every push | Dependabot, secret scanning, SBOM, signed images with provenance |
+| **T10** | Attack goes unnoticed | — | Security event log, detection rules, honeytokens |
+| **T11** | Secrets committed to the repo | `.env` git-ignored; startup configuration check | gitleaks in CI |
+| **T12** | Denial of service on intake or uploads | Body size limits; 20 files per upload; queue with retries | Per-tenant quotas, reverse-proxy limits |
+
+## Out of scope (for now)
+
+- Physical security of the hosting provider.
+- A fully compromised server (root access): mitigated later by keeping secrets in a KMS
+  and by encrypted, off-server backups.

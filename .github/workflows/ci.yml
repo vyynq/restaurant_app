@@ -28,6 +28,7 @@ jobs:
       APP_DATABASE_URL: postgres://app_user:ci-password@localhost:5432/copilote
       BETTER_AUTH_SECRET: ci-secret-not-used-outside-of-tests-0123456789
       BETTER_AUTH_URL: http://localhost:3000
+      LOCAL_STORAGE_DIR: /tmp/copilote-storage
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,3 +41,11 @@ jobs:
       - run: npm run db:migrate
       - run: npm test
       - run: npm run build
+      - name: Cross-tenant leak fuzzer (threat T1)
+        run: |
+          npm start > /tmp/app.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 1; done
+          npm run test:tenants
+      - name: App log on failure
+        if: failure()
+        run: tail -100 /tmp/app.log || true

@@ -13,7 +13,8 @@
     "db:up": "docker compose up -d --wait",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
-    "test:email": "tsx --env-file-if-exists=.env scripts/send-test-email.ts"
+    "test:email": "tsx --env-file-if-exists=.env scripts/send-test-email.ts",
+    "test:tenants": "tsx --env-file-if-exists=.env scripts/tenant-fuzz.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1180.0",
