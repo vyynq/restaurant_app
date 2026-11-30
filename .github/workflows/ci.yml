@@ -137,6 +137,8 @@ jobs:
           kubectl -n copilote describe pods | tail -80 || true
           for d in app worker sandbox extraction; do echo "--- $d"; kubectl -n copilote logs deploy/$d --tail=40 || true; done
           kubectl -n copilote logs job/migrate --tail=40 || true
+          for p in $(kubectl -n copilote get pods -o name); do echo "--- $p linkerd-proxy"; kubectl -n copilote logs "$p" -c linkerd-proxy --tail=25 2>/dev/null || true; done
+          kubectl -n linkerd logs deploy/linkerd-identity -c identity --tail=30 || true
 
   image:
     name: Image (${{ matrix.target }})
