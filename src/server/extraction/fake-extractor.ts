@@ -1,8 +1,8 @@
 import type { ExtractedInvoice, InvoiceExtractor } from "@/domain/invoice";
 
 /**
- * Extracteur factice pour le développement et les tests : renvoie une facture fixe
- * sans appeler d'API. L'extracteur Gemini le remplacera en semaine 2.
+ * Fake extractor for development and tests: returns a fixed invoice without calling
+ * any API. It will be replaced by the real extractor chosen by benchmark.
  */
 export class FakeExtractor implements InvoiceExtractor {
   readonly name = "fake";

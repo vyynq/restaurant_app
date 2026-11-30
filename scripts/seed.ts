@@ -1,5 +1,6 @@
-// Compte et restaurant de démonstration.
-// Passe par Better Auth et withTenant comme l'application : le seed est lui aussi soumis au RLS.
+// Demo account and restaurant.
+// Goes through Better Auth and withTenant like the app: the seed is subject to RLS too.
+// The restaurant data (dishes, ingredients) is French on purpose: it is shown in the UI.
 import { createAuth } from "../src/server/auth-config";
 import { createRestaurantForUser } from "../src/server/accounts";
 import { withTenant } from "../src/server/db/tenant";
@@ -17,7 +18,7 @@ async function main() {
     });
     userId = res.user.id;
   } catch {
-    console.log(`Le compte ${DEMO_EMAIL} existe déjà : rien à faire.`);
+    console.log(`Account ${DEMO_EMAIL} already exists: nothing to do.`);
     await pool.end();
     return;
   }
@@ -78,7 +79,7 @@ async function main() {
       { restaurantId, dishId: dish["Crème brûlée"], periodStart: "2026-11-01", periodEnd: "2026-11-28", qty: 265 },
     ]);
   });
-  console.log(`Compte de démo créé.\n  E-mail : ${DEMO_EMAIL}\n  Mot de passe : ${DEMO_PASSWORD}`);
+  console.log(`Demo account created.\n  Email:    ${DEMO_EMAIL}\n  Password: ${DEMO_PASSWORD}`);
   await pool.end();
 }
 

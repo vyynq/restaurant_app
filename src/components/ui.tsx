@@ -1,4 +1,5 @@
-// Primitives d'interface partagées. Volontairement peu nombreuses : la sobriété vient de la cohérence.
+// Shared UI primitives. Deliberately few: restraint comes from consistency.
+// Visible texts across the app are in French (product for French restaurants).
 import type { ReactNode } from "react";
 import { cn } from "@/lib/format";
 
@@ -100,7 +101,7 @@ export const buttonStyles = {
     "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-fg-muted transition hover:bg-bg-muted hover:text-fg",
 };
 
-/** Tableau de données : en-tête discret, lignes séparées par un filet. */
+/** Data table: quiet header, rows separated by a hairline. */
 export function Table({ children }: { children: ReactNode }) {
   return (
     <div className="overflow-x-auto">

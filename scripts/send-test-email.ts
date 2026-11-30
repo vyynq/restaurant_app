@@ -1,7 +1,7 @@
-// Simule le relais e-mail : envoie une facture signée à l'app qui tourne en local.
-// Usage : npm run test:email [chemin/vers/facture.pdf]
-// Sans fichier, un faux PDF unique est généré (donc jamais considéré comme doublon).
-// La facture est envoyée au restaurant du compte de démo (DEMO_EMAIL).
+// Simulates the email relay: sends a signed invoice to the locally running app.
+// Usage: npm run test:email [path/to/invoice.pdf]
+// Without a file, a unique fake PDF is generated (so it is never a duplicate).
+// The invoice goes to the demo account's restaurant (DEMO_EMAIL).
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,7 +10,7 @@ import { signInbound } from "../src/server/inbound/email";
 
 const need = (k: string) => {
   const v = process.env[k];
-  if (!v) throw new Error(`${k} manquant dans .env`);
+  if (!v) throw new Error(`${k} is missing from .env`);
   return v;
 };
 
@@ -20,7 +20,7 @@ async function main() {
   const domain = need("INBOUND_EMAIL_DOMAIN");
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
 
-  // Lecture du jeton avec le rôle propriétaire (outil de développement uniquement).
+  // Reads the token with the owner role (development tool only).
   const db = new Client({ connectionString: need("DATABASE_URL") });
   await db.connect();
   const { rows } = await db.query(
@@ -31,7 +31,7 @@ async function main() {
     [demoEmail],
   );
   await db.end();
-  if (!rows[0]) throw new Error(`Aucun restaurant pour ${demoEmail} : lancez npm run db:seed`);
+  if (!rows[0]) throw new Error(`No restaurant for ${demoEmail}: run npm run db:seed`);
   const to = `${rows[0].inbox_token}@${domain}`;
 
   const file = process.argv[2];
@@ -42,7 +42,7 @@ async function main() {
     ?? "application/octet-stream";
 
   const body = JSON.stringify({
-    to, from: "factures@fournisseur-test.fr", subject: "Facture de test",
+    to, from: "factures@fournisseur-test.fr", subject: "Test invoice",
     attachments: [{ filename, contentType, contentBase64: data.toString("base64") }],
   });
   const ts = String(Math.floor(Date.now() / 1000));
@@ -55,7 +55,7 @@ async function main() {
     },
     body,
   });
-  console.log(`Envoyé à ${to}\n→ ${res.status} ${await res.text()}`);
+  console.log(`Sent to ${to}\n→ ${res.status} ${await res.text()}`);
 }
 
 main().catch((e) => {

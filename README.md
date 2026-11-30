@@ -1,122 +1,111 @@
-# Copilote de marge
+# Copilote
 
-La marge réelle de chaque plat d'un restaurant, calculée à partir de ses factures fournisseurs, sans paramétrage.
+The real margin of every dish in a restaurant, computed from its supplier invoices, with no setup.
 
-Cadrage du MVP : https://claude.ai/artifact/EKqCpd43rtUUchrbmSSsMV
+The product targets French restaurants: the user interface is in French; code, docs and
+commit messages are in English.
 
-## Démarrage
+MVP scoping document: https://claude.ai/artifact/EKqCpd43rtUUchrbmSSsMV
 
-Prérequis : Node.js ≥ 22.9 et Docker.
+## Getting started
+
+Requirements: Node.js ≥ 22.9 and Docker.
 
 ```bash
-cp .env.example .env          # puis choisir un APP_DB_PASSWORD
+cp .env.example .env          # then pick an APP_DB_PASSWORD and a BETTER_AUTH_SECRET
 npm install
-npm run db:up                 # PostgreSQL en local (attend qu'il soit prêt)
-npm run db:migrate            # schéma, RLS, rôle app_user, file pg-boss
-npm run db:seed               # compte de démo : demo@copilote.local / demo-copilote-2026
+npm run db:up                 # local PostgreSQL (waits until it is ready)
+npm run db:migrate            # schema, RLS, app_user role, pg-boss queue
+npm run db:seed               # demo account: demo@copilote.local / demo-copilote-2026
 npm run dev                   # http://localhost:3000
-npm run worker                # dans un second terminal
+npm run worker                # in a second terminal
 ```
 
-Tester la réception d'une facture par e-mail (l'app et le worker doivent tourner) :
-`npm run test:email` ou `npm run test:email -- chemin/vers/facture.pdf`.
+Test invoice intake by email (the app and the worker must be running):
+`npm run test:email` or `npm run test:email -- path/to/invoice.pdf`.
 
-Vérifications : `npm run lint`, `npm run typecheck`, `npm test`. Les tests d'intégration
-tournent dès que `APP_DATABASE_URL` pointe vers une base migrée ; sinon ils sont ignorés.
+Checks: `npm run lint`, `npm run typecheck`, `npm test`. Integration tests run whenever
+`APP_DATABASE_URL` points to a migrated database; otherwise they are skipped.
 
 ## Architecture
 
 ```
-Next.js (pages + API) ──► PostgreSQL (données + file de jobs pg-boss)
+Next.js (pages + API) ──► PostgreSQL (data + pg-boss job queue)
                                 │
-                          Worker (même code) ──► modèle IA vision (extraction)
+                          Worker (same codebase) ──► vision AI model (extraction)
                                 │
-                          Stockage objet S3 (factures)
+                          S3 object storage (invoices)
 ```
 
-- **Un seul langage** (TypeScript) et **un seul service de données** (PostgreSQL) : la file de
-  jobs vit dans Postgres via pg-boss, pas de Redis à héberger.
-- L'API ne fait qu'enregistrer la facture et poser un job ; l'appel au modèle se fait dans le
-  worker, hors transaction.
+- **One language** (TypeScript) and **one data service** (PostgreSQL): the job queue lives in
+  Postgres through pg-boss, no Redis to host.
+- The API only stores the invoice and enqueues a job; the model call happens in the worker,
+  outside any transaction.
 
-## Authentification
+## Authentication
 
-Better Auth (e-mail et mot de passe, haché en scrypt), sessions de 30 jours en cookie `httpOnly`.
-Les tables `auth_*` sont créées par `migrations/0003_auth.sql`. Chaque compte est rattaché à son
-restaurant (`memberships`, rôle patron ou chef) ; `getCurrentContext()` est le seul point qui
-transforme une session en restaurant. `src/proxy.ts` redirige vers `/connexion` sans cookie, mais la
-vérification réelle est faite côté serveur sur chaque page et chaque route d'API.
-Limitation de débit : 5 tentatives de connexion et 3 inscriptions par minute.
+Better Auth (email and password, scrypt hash), 30-day sessions in an `httpOnly` cookie.
+The `auth_*` tables are created by `migrations/0003_auth.sql`. Each account is linked to its
+restaurant (`memberships`, owner or chef role); `getCurrentContext()` is the only place that
+turns a session into a restaurant. `src/proxy.ts` redirects to `/sign-in` when there is no
+cookie, but the real check happens on the server for every page and API route.
+Rate limiting: 5 sign-in attempts and 3 sign-ups per minute.
 
-## Sécurité multi-tenant
+## Multi-tenant security
 
-Chaque table métier porte `restaurant_id`, et l'isolation est faite **par la base**, pas par le code :
+Every business table carries `restaurant_id`, and isolation is enforced **by the database**,
+not by application code:
 
-- les migrations créent le rôle `app_user` (`NOBYPASSRLS`, non propriétaire des tables) ;
-  l'application et le worker se connectent **uniquement** avec ce rôle ;
-- chaque table a une politique RLS `restaurant_id = current_restaurant_id()` en lecture et en écriture ;
-- `withTenant(restaurantId, fn)` (`src/server/db/tenant.ts`) ouvre une transaction et pose
-  `app.restaurant_id` en local : le réglage disparaît au commit, il ne fuit jamais d'une requête à l'autre ;
-- sans tenant, une requête ne voit aucune ligne. Un oubli de `WHERE` ne peut donc pas exposer
-  les données d'un autre restaurant.
+- migrations create the `app_user` role (`NOBYPASSRLS`, does not own the tables);
+  the app and the worker connect **only** with this role;
+- every table has an RLS policy `restaurant_id = current_restaurant_id()` for reads and writes;
+- `withTenant(restaurantId, fn)` (`src/server/db/tenant.ts`) opens a transaction and sets
+  `app.restaurant_id` locally: the setting disappears on commit and never leaks between requests;
+- without a tenant, a query sees no rows. A missing `WHERE` cannot expose another
+  restaurant's data.
 
-Les tests de `tests/integration.test.ts` vérifient ces garanties sur un vrai PostgreSQL.
+`tests/integration.test.ts` checks these guarantees against a real PostgreSQL.
 
-## Coffre-fort de documents
+## Document vault
 
-Tous les documents passent par `ingestDocument()` (`src/server/documents/ingest.ts`) :
-contrôle du type et de la taille, empreinte SHA-256, déduplication, stockage immuable
-(`restaurants/<id>/<sha256>`), enregistrement, puis extraction en arrière-plan pour les factures.
-Le stockage est local en développement (`STORAGE_DRIVER=local`, dossier `.storage/`) et S3
-compatible (Cloudflare R2, Scaleway, OCI) en pré-production et en production.
+Every document goes through `ingestDocument()` (`src/server/documents/ingest.ts`):
+type and size checks, SHA-256 fingerprint, deduplication, immutable storage
+(`restaurants/<id>/<sha256>`), persistence, then background extraction for invoices.
+Storage is local in development (`STORAGE_DRIVER=local`, `.storage/` folder) and
+S3-compatible (Cloudflare R2, Scaleway, OCI) in staging and production.
 
-## Réception des factures par e-mail
+## Invoice intake by email
 
-Chaque restaurant a une adresse `<inbox_token>@INBOUND_EMAIL_DOMAIN`. Un relais e-mail
-(Cloudflare Email Routing + Worker, par exemple) poste le message sur `POST /api/inbound/email` :
+Each restaurant has an address `<inbox_token>@INBOUND_EMAIL_DOMAIN`. An email relay
+(e.g. Cloudflare Email Routing + Worker) posts the message to `POST /api/inbound/email`:
 
 ```json
 { "to": "…", "from": "…", "subject": "…",
   "attachments": [{ "filename": "f.pdf", "contentType": "application/pdf", "contentBase64": "…" }] }
 ```
 
-En-têtes obligatoires : `x-inbound-timestamp` (secondes Unix) et `x-inbound-signature`
-= HMAC-SHA256(`INBOUND_EMAIL_SECRET`, `"<timestamp>.<corps brut>"`) en hexadécimal.
-Une requête de plus de 5 minutes est refusée (anti-rejeu). Les petits logos de signature
-sont ignorés. En production, limiter aussi la taille des requêtes au niveau du reverse proxy.
+Required headers: `x-inbound-timestamp` (Unix seconds) and `x-inbound-signature`
+= HMAC-SHA256(`INBOUND_EMAIL_SECRET`, `"<timestamp>.<raw body>"`), hex-encoded.
+Requests older than 5 minutes are rejected (replay protection). Small signature logos are
+ignored. In production, also cap the request size at the reverse proxy.
 
-## Décisions et principes
+## Decisions, principles, roadmap
 
-Les choix structurants sont dans [`docs/decisions/`](docs/decisions/README.md) et les règles du
-produit dans [`docs/principes.md`](docs/principes.md).
+- Architecture decisions: [`docs/decisions/`](docs/decisions/README.md)
+- Product principles: [`docs/principles.md`](docs/principles.md)
+- Roadmap: [`docs/roadmap.md`](docs/roadmap.md)
 
-## Organisation du code
+## Code layout
 
-| Dossier | Contenu |
+| Folder | Contents |
 |---|---|
-| `migrations/` | SQL versionné : schéma, RLS, rôles. Fait foi. |
-| `src/domain/` | Logique métier pure et testée : unités, coût matière, marge, menu engineering, hausses de prix, règles des documents, contrat d'extraction |
-| `src/server/db/` | Client Drizzle (`app_user`), schéma typé, `withTenant` |
-| `src/server/documents/`, `src/server/storage.ts` | Coffre-fort : ingestion et stockage objet |
-| `src/server/inbound/` | Réception des documents par e-mail |
-| `src/server/jobs/` | Jobs du worker (extraction de facture) |
-| `src/worker/` | Process worker pg-boss |
-| `src/app/` | Pages et routes API Next.js |
-| `scripts/` | Migration et données de démo |
-
-## Feuille de route
-
-1. **Coffre-fort et alertes de prix** (en cours)
-   - [x] Stockage immuable et dédupliqué des documents
-   - [x] Réception des factures par e-mail signée
-   - [x] Détection des hausses de prix (domaine)
-   - [x] Authentification (Better Auth) et upload depuis l'app
-   - [ ] Extracteur IA réel, choisi par banc d'essai sur de vraies factures
-   - [ ] Rapprochement des lignes avec les ingrédients, enregistrement des prix, alertes par e-mail
-2. **Comparateur de fournisseurs** : rapprochement des produits entre fournisseurs
-3. **Marge et simulation** : fiches des 10 plats principaux, branchement caisse
-4. **Prix conseillés** : historique des ventes, prix du quartier
-5. **Assistant IA** sur les données du restaurant
-6. **Comparaisons anonymes entre restaurants**
-
-Déploiement : VPS + Docker Compose + Caddy, sauvegardes chiffrées.
+| `migrations/` | Versioned SQL: schema, RLS, roles. Source of truth. |
+| `src/domain/` | Pure, tested business logic: units, food cost, margin, menu engineering, price increases, document rules, extraction contract |
+| `src/server/db/` | Drizzle client (`app_user`), typed schema, `withTenant` |
+| `src/server/auth*.ts`, `src/server/accounts.ts`, `src/server/current-restaurant.ts` | Authentication, accounts and restaurant membership |
+| `src/server/documents/`, `src/server/storage.ts` | Vault: ingestion and object storage |
+| `src/server/inbound/` | Document intake by email |
+| `src/server/jobs/` | Worker jobs (invoice extraction) |
+| `src/worker/` | pg-boss worker process |
+| `src/app/` | Next.js pages and API routes (`(app)` signed-in area, `(auth)` sign-in and sign-up) |
+| `scripts/` | Migrations, demo data, email intake test |

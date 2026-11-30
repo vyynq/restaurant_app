@@ -12,28 +12,28 @@ const base = {
 };
 
 describe("ExtractedInvoice", () => {
-  it("valide une sortie de modèle correcte", () => {
+  it("accepts a valid model output", () => {
     expect(ExtractedInvoice.parse(base).lines).toHaveLength(2);
   });
 
-  it("rejette une quantité négative", () => {
+  it("rejects a negative quantity", () => {
     const bad = { ...base, lines: [{ ...base.lines[0], qty: -1 }] };
     expect(() => ExtractedInvoice.parse(bad)).toThrow();
   });
 });
 
 describe("linesToReview", () => {
-  it("ne remonte que les lignes à faible confiance quand le total colle", () => {
+  it("flags only low-confidence lines when the total matches", () => {
     expect(linesToReview(base)).toEqual([1]);
   });
 
-  it("remonte toutes les lignes quand le total ne colle pas", () => {
+  it("flags every line when the total does not match", () => {
     expect(linesToReview({ ...base, totalHt: 50 })).toEqual([0, 1]);
   });
 });
 
 describe("fileSha256", () => {
-  it("donne la même empreinte pour le même fichier", () => {
+  it("gives the same fingerprint for the same file", () => {
     expect(fileSha256(Buffer.from("abc"))).toBe(fileSha256(Buffer.from("abc")));
     expect(fileSha256(Buffer.from("abc"))).not.toBe(fileSha256(Buffer.from("abd")));
   });

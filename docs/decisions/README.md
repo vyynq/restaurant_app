@@ -1,14 +1,14 @@
-# Décisions d'architecture
+# Architecture decisions
 
-Un fichier par décision structurante : contexte, options, choix, conséquences. Une décision
-n'est jamais réécrite ; si elle change, une nouvelle décision la remplace et l'indique.
+One file per structural decision: context, options, decision, consequences. A decision is
+never rewritten; if it changes, a new decision supersedes it and says so.
 
-| N° | Décision | Statut |
+| # | Decision | Status |
 |---|---|---|
-| [0001](0001-monolithe-typescript-postgres.md) | Monolithe modulaire TypeScript, PostgreSQL pour tout | Acceptée |
-| [0002](0002-isolation-multi-tenant-rls.md) | Isolation multi-tenant par Row-Level Security | Acceptée |
-| [0003](0003-ia-lit-le-code-calcule.md) | L'IA lit, le code calcule ; fournisseur d'IA interchangeable | Acceptée |
-| [0004](0004-documents-immuables.md) | Coffre-fort de documents immuables, adressés par leur contenu | Acceptée |
-| [0005](0005-reception-des-factures.md) | Factures : e-mail d'abord, plateformes agréées ensuite | Acceptée |
-| [0006](0006-modele-economique-freemium.md) | Modèle freemium, neutralité vis-à-vis des fournisseurs | Acceptée |
-| [0007](0007-pwa-france-code-ferme.md) | PWA, France d'abord, code fermé | Acceptée |
+| [0001](0001-typescript-monolith-postgres.md) | Modular TypeScript monolith, PostgreSQL for everything | Accepted |
+| [0002](0002-multi-tenant-isolation-rls.md) | Multi-tenant isolation with Row-Level Security | Accepted |
+| [0003](0003-ai-reads-code-computes.md) | AI reads, code computes; swappable AI provider | Accepted |
+| [0004](0004-immutable-documents.md) | Vault of immutable, content-addressed documents | Accepted |
+| [0005](0005-invoice-intake.md) | Invoices: email first, certified platforms next | Accepted |
+| [0006](0006-freemium-business-model.md) | Freemium model, neutrality towards suppliers | Accepted |
+| [0007](0007-pwa-france-closed-source.md) | PWA, France first, closed source | Accepted |

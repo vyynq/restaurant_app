@@ -5,7 +5,8 @@ import { storeFromEnv } from "@/server/storage";
 
 const MAX_FILES = 20;
 
-/** Import de documents depuis l'application (glisser-déposer ou sélecteur de fichiers). */
+/** Document upload from the app (drag and drop or file picker).
+ * Error messages are shown in the UI, hence in French. */
 export async function POST(request: Request) {
   const restaurantId = await getCurrentRestaurantId();
   if (!restaurantId) return Response.json({ error: "Aucun restaurant" }, { status: 401 });

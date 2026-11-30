@@ -1,5 +1,5 @@
-// Tests d'intégration sur un vrai PostgreSQL migré (npm run db:migrate).
-// Ignorés si APP_DATABASE_URL n'est pas défini.
+// Integration tests against a real, migrated PostgreSQL (npm run db:migrate).
+// Skipped when APP_DATABASE_URL is not set.
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ import { eq, sql } from "drizzle-orm";
 
 const enabled = !!process.env.APP_DATABASE_URL;
 
-describe.skipIf(!enabled)("intégration base de données", async () => {
+describe.skipIf(!enabled)("database integration", async () => {
   const { db, pool } = await import("@/server/db/client");
   const { withTenant } = await import("@/server/db/tenant");
   const { dishes, documents, invoiceLines, invoices, restaurants } = await import("@/server/db/schema");
@@ -45,45 +45,45 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
   });
 
   describe("RLS", () => {
-    it("sans tenant, app_user ne voit aucune ligne", async () => {
+    it("without a tenant, app_user sees no rows", async () => {
       expect(await db.select().from(dishes)).toEqual([]);
     });
 
-    it("un restaurant ne voit que ses propres plats", async () => {
+    it("a restaurant only sees its own dishes", async () => {
       const rows = await withTenant(a, (tx) => tx.select().from(dishes));
       expect(rows.map((d) => d.name)).toEqual(["Plat A"]);
     });
 
-    it("impossible d'écrire chez un autre restaurant", async () => {
+    it("cannot write into another restaurant", async () => {
       await expect(
         withTenant(a, (tx) => tx.insert(dishes).values({ restaurantId: b, name: "Intrus", priceTtc: "1.00" })),
       ).rejects.toThrow();
     });
 
-    it("impossible de modifier les plats d'un autre restaurant (0 ligne touchée)", async () => {
+    it("cannot update another restaurant's dishes (0 rows affected)", async () => {
       const updated = await withTenant(a, (tx) =>
         tx.update(dishes).set({ priceTtc: "0.01" }).where(eq(dishes.restaurantId, b)).returning(),
       );
       expect(updated).toEqual([]);
     });
 
-    it("le tenant ne fuit pas d'une transaction à l'autre", async () => {
+    it("the tenant does not leak from one transaction to the next", async () => {
       await withTenant(a, async () => {});
       const res = await db.execute(sql`select current_setting('app.restaurant_id', true) as v`);
       expect([null, ""]).toContain(res.rows[0].v);
     });
 
-    it("app_user ne peut pas désactiver le RLS", async () => {
+    it("app_user cannot disable RLS", async () => {
       await expect(db.execute(sql`alter table dishes disable row level security`)).rejects.toThrow();
     });
 
-    it("withTenant refuse un identifiant qui n'est pas un UUID", async () => {
+    it("withTenant rejects an id that is not a UUID", async () => {
       await expect(withTenant("' or 1=1 --", async () => {})).rejects.toThrow();
     });
   });
 
-  describe("coffre-fort de documents", () => {
-    it("stocke une facture, la met en file d'extraction, puis ignore le doublon", async () => {
+  describe("document vault", () => {
+    it("stores an invoice, queues extraction, then ignores the duplicate", async () => {
       const data = fakePdf();
       const input = {
         restaurantId: a, data, filename: "metro-novembre.pdf", mimeType: "application/pdf",
@@ -95,7 +95,7 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
       expect(second).toEqual({ status: "duplicate", documentId: first.status === "stored" ? first.documentId : "" });
       expect(queued.filter((q) => q.restaurantId === a)).toHaveLength(1);
 
-      // Le même fichier chez un autre restaurant est un document distinct.
+      // The same file in another restaurant is a separate document.
       expect((await ingestDocument({ ...input, restaurantId: b }, ingestDeps)).status).toBe("stored");
 
       const docs = await withTenant(a, (tx) => tx.select().from(documents));
@@ -103,7 +103,7 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
       expect(await store.get(docs[0].storageKey)).toEqual(data);
     });
 
-    it("refuse un exécutable", async () => {
+    it("rejects an executable", async () => {
       const r = await ingestDocument({
         restaurantId: a, data: Buffer.from("MZ..."), filename: "facture.exe",
         mimeType: "application/x-msdownload", kind: "invoice", source: "email",
@@ -112,18 +112,18 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
     });
   });
 
-  describe("extraction de facture", () => {
-    it("lit le fichier, enregistre les lignes et passe la facture en 'extracted'", async () => {
+  describe("invoice extraction", () => {
+    it("reads the file, stores the lines and sets the invoice to 'extracted'", async () => {
       const r = await ingestDocument({
         restaurantId: a, data: fakePdf(), filename: "f.pdf", mimeType: "application/pdf",
         kind: "invoice", source: "upload",
       }, ingestDeps);
-      if (r.status !== "stored" || !r.invoiceId) throw new Error("facture non créée");
+      if (r.status !== "stored" || !r.invoiceId) throw new Error("invoice was not created");
       const invoiceId = r.invoiceId;
 
       const deps = { extractor: new FakeExtractor(), store };
       await extractInvoice({ restaurantId: a, invoiceId }, deps);
-      await extractInvoice({ restaurantId: a, invoiceId }, deps); // rejouable sans doublons
+      await extractInvoice({ restaurantId: a, invoiceId }, deps); // replayable without duplicates
 
       const { inv, lines } = await withTenant(a, async (tx) => ({
         inv: (await tx.select().from(invoices).where(eq(invoices.id, invoiceId)))[0],
@@ -137,8 +137,8 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
     });
   });
 
-  describe("réception par e-mail", () => {
-    const secret = "secret-de-test";
+  describe("email intake", () => {
+    const secret = "test-secret";
     const domain = "factures.test";
     const deps = { ...ingestDeps, secret, domain };
 
@@ -148,7 +148,7 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
       return handleInboundEmail(raw, { timestamp: ts, signature: signInbound(opts.secret ?? secret, ts, raw) }, deps);
     };
 
-    it("range les pièces jointes dans le bon restaurant", async () => {
+    it("files attachments into the right restaurant", async () => {
       const [{ inboxToken }] = await withTenant(b, (tx) =>
         tx.select({ inboxToken: restaurants.inboxToken }).from(restaurants));
       const res = await send({
@@ -164,26 +164,26 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
       expect(docs.map((d) => [d.filename, d.sender])).toEqual([["facture.pdf", "factures@metro.fr"]]);
     });
 
-    it("refuse une signature fausse ou une requête rejouée", async () => {
+    it("rejects a forged signature or a replayed request", async () => {
       const payload = { to: `x@${domain}`, from: "a@b.fr", attachments: [] };
       expect((await send(payload, { secret: "mauvais" })).status).toBe(401);
       expect((await send(payload, { ageSeconds: 3600 })).status).toBe(401);
     });
 
-    it("répond 404 pour une adresse inconnue", async () => {
+    it("answers 404 for an unknown address", async () => {
       const res = await send({ to: `${"0".repeat(32)}@${domain}`, from: "a@b.fr", attachments: [] });
       expect(res.status).toBe(404);
     });
   });
 
-  describe("comptes", () => {
-    it("inscrit un patron, hache le mot de passe et le rattache à son seul restaurant", async () => {
+  describe("accounts", () => {
+    it("signs up an owner, hashes the password and links them to their restaurant only", async () => {
       const { createAuth } = await import("@/server/auth-config");
       const { createRestaurantForUser, membershipForUser } = await import("@/server/accounts");
       const { authUser } = await import("@/server/db/schema");
       const authApi = createAuth().api;
       const suffix = randomUUID().slice(0, 8);
-      const password = "mot-de-passe-solide";
+      const password = "a-strong-password";
 
       const alice = await authApi.signUpEmail({ body: { name: "Alice", email: `alice-${suffix}@test.local`, password } });
       const bob = await authApi.signUpEmail({ body: { name: "Bob", email: `bob-${suffix}@test.local`, password } });
@@ -195,14 +195,14 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
         expect(await membershipForUser(bob.user.id)).toEqual({ restaurantId: rb, role: "owner" });
 
         const stored = await db.execute(sql`select password from auth_account where user_id = ${alice.user.id}`);
-        expect(stored.rows[0].password).not.toContain(password); // haché, jamais en clair
+        expect(stored.rows[0].password).not.toContain(password); // hashed, never in plain text
 
-        await expect(authApi.signInEmail({ body: { email: `alice-${suffix}@test.local`, password: "mauvais-mot-de-passe" } }))
+        await expect(authApi.signInEmail({ body: { email: `alice-${suffix}@test.local`, password: "wrong-password-123" } }))
           .rejects.toThrow();
         const ok = await authApi.signInEmail({ body: { email: `alice-${suffix}@test.local`, password } });
         expect(ok.user.id).toBe(alice.user.id);
 
-        // Un mot de passe trop court est refusé.
+        // A too-short password is rejected.
         await expect(authApi.signUpEmail({ body: { name: "Eve", email: `eve-${suffix}@test.local`, password: "court" } }))
           .rejects.toThrow();
       } finally {
@@ -213,8 +213,8 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
     });
   });
 
-  describe("file de jobs", () => {
-    it("app_user peut poser et consommer un job pg-boss", async () => {
+  describe("job queue", () => {
+    it("app_user can enqueue and consume a pg-boss job", async () => {
       const boss = createBoss();
       await boss.start();
       const id = await boss.send(QUEUES.extractInvoice, { restaurantId: a, invoiceId: randomUUID() });

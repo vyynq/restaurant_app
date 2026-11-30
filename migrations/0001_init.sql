@@ -1,20 +1,20 @@
--- 0001_init : schéma du MVP + isolation multi-tenant par Row-Level Security.
+-- 0001_init: MVP schema + multi-tenant isolation with Row-Level Security.
 --
--- Principe : chaque table métier porte restaurant_id. L'application se connecte
--- avec le rôle app_user (sans BYPASSRLS, non propriétaire des tables) et pose
--- app.restaurant_id au début de chaque transaction (voir src/server/db/tenant.ts).
--- Sans ce réglage, les politiques ne laissent rien voir ni écrire.
+-- Principle: every business table carries restaurant_id. The application connects
+-- as app_user (no BYPASSRLS, does not own the tables) and sets app.restaurant_id
+-- at the start of each transaction (see src/server/db/tenant.ts).
+-- Without that setting, the policies let nothing be read or written.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- Restaurant courant de la transaction, NULL si non défini.
+-- Current restaurant of the transaction, NULL when unset.
 CREATE OR REPLACE FUNCTION current_restaurant_id() RETURNS uuid
 LANGUAGE sql STABLE AS $$
   SELECT NULLIF(current_setting('app.restaurant_id', true), '')::uuid
 $$;
 
 -- ---------------------------------------------------------------------------
--- Comptes (globaux : un utilisateur peut appartenir à plusieurs restaurants)
+-- Accounts (global: a user can belong to several restaurants)
 -- ---------------------------------------------------------------------------
 CREATE TABLE users (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -40,7 +40,7 @@ CREATE TABLE memberships (
 );
 
 -- ---------------------------------------------------------------------------
--- Achats
+-- Purchasing
 -- ---------------------------------------------------------------------------
 CREATE TABLE suppliers (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -58,8 +58,8 @@ CREATE TABLE invoices (
   supplier_id    uuid REFERENCES suppliers(id) ON DELETE SET NULL,
   issued_at      date,
   total_ht       numeric(12,2),
-  file_key       text NOT NULL,            -- clé dans le stockage objet
-  file_sha256    text NOT NULL,            -- déduplication : même fichier = même facture
+  file_key       text NOT NULL,            -- key in object storage
+  file_sha256    text NOT NULL,            -- deduplication: same file = same invoice
   status         invoice_status NOT NULL DEFAULT 'uploaded',
   error          text,
   created_at     timestamptz NOT NULL DEFAULT now(),
@@ -80,15 +80,15 @@ CREATE TABLE invoice_lines (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   restaurant_id  uuid NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   invoice_id     uuid NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
-  raw_label      text NOT NULL,            -- libellé tel qu'il apparaît sur la facture
+  raw_label      text NOT NULL,            -- label exactly as printed on the invoice
   qty            numeric(12,3) NOT NULL,
-  unit           text NOT NULL,            -- unité brute : "kg", "colis 5kg", "6x1L"...
+  unit           text NOT NULL,            -- raw unit: "kg", "5kg case", "6x1L"...
   unit_price_ht  numeric(12,4) NOT NULL,
   ingredient_id  uuid REFERENCES ingredients(id) ON DELETE SET NULL,
-  confidence     real                      -- confiance de l'extraction, 0 à 1
+  confidence     real                      -- extraction confidence, 0 to 1
 );
 
--- Historique de prix : source de vérité du coût d'un ingrédient.
+-- Price history: source of truth for an ingredient's cost.
 CREATE TABLE ingredient_prices (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   restaurant_id        uuid NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -100,18 +100,18 @@ CREATE TABLE ingredient_prices (
 CREATE INDEX ingredient_prices_latest ON ingredient_prices (ingredient_id, effective_at DESC);
 
 -- ---------------------------------------------------------------------------
--- Carte et ventes
+-- Menu and sales
 -- ---------------------------------------------------------------------------
 CREATE TABLE dishes (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   restaurant_id  uuid NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   name           text NOT NULL,
   price_ttc      numeric(10,2) NOT NULL CHECK (price_ttc >= 0),
-  vat_rate       numeric(5,4) NOT NULL DEFAULT 0.10,   -- 10 % en restauration sur place
+  vat_rate       numeric(5,4) NOT NULL DEFAULT 0.10,   -- 10% VAT for dine-in food in France
   UNIQUE (restaurant_id, name)
 );
 
--- Fiche technique : quantité d'un ingrédient dans une portion.
+-- Recipe card: quantity of an ingredient in one portion.
 CREATE TABLE recipe_items (
   restaurant_id  uuid NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   dish_id        uuid NOT NULL REFERENCES dishes(id) ON DELETE CASCADE,
@@ -169,12 +169,11 @@ BEGIN
   END LOOP;
 END $$;
 
--- users et memberships restent sans RLS : l'authentification doit pouvoir lister
--- les restaurants d'un utilisateur avant de choisir un tenant. Seule l'API d'auth
--- y touche, et toujours filtrée par user_id.
+-- users and memberships have no RLS: authentication must list a user's restaurants
+-- before a tenant is chosen. Only the auth code touches them, always filtered by user_id.
 
 -- ---------------------------------------------------------------------------
--- Rôle applicatif (le mot de passe est défini hors migration, cf. README)
+-- Application role (its password is set outside migrations, see README)
 -- ---------------------------------------------------------------------------
 DO $$
 BEGIN

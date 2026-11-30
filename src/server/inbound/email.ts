@@ -1,6 +1,6 @@
-// Réception des documents par e-mail (décision 0005).
-// Un relais (par ex. Cloudflare Email Routing + Worker) reçoit le courrier adressé à
-// <jeton>@<domaine>, puis poste ce JSON signé sur /api/inbound/email.
+// Document intake by email (decision 0005).
+// A relay (e.g. Cloudflare Email Routing + Worker) receives mail sent to
+// <token>@<domain>, then posts this signed JSON to /api/inbound/email.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -21,7 +21,7 @@ export const InboundEmail = z.object({
 
 const MAX_CLOCK_SKEW_SECONDS = 300;
 
-/** Signature = HMAC-SHA256(secret, "<timestamp>.<corps brut>"), en hexadécimal. */
+/** Signature = HMAC-SHA256(secret, "<timestamp>.<raw body>"), hex-encoded. */
 export function signInbound(secret: string, timestamp: string, rawBody: string): string {
   return createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
 }
@@ -29,7 +29,7 @@ export function signInbound(secret: string, timestamp: string, rawBody: string):
 export function verifySignature(secret: string, timestamp: string | null, signature: string | null,
   rawBody: string, now = Date.now()): boolean {
   if (!timestamp || !signature || !/^\d+$/.test(timestamp) || !/^[0-9a-f]{64}$/.test(signature)) return false;
-  // Refuse les requêtes trop anciennes : une requête interceptée ne peut pas être rejouée plus tard.
+  // Reject stale requests: an intercepted request cannot be replayed later.
   if (Math.abs(now / 1000 - Number(timestamp)) > MAX_CLOCK_SKEW_SECONDS) return false;
   const expected = Buffer.from(signInbound(secret, timestamp, rawBody), "hex");
   return timingSafeEqual(expected, Buffer.from(signature, "hex"));
@@ -46,21 +46,21 @@ export async function handleInboundEmail(
   deps: IngestDeps & { secret: string; domain: string },
 ): Promise<InboundResponse> {
   if (!verifySignature(deps.secret, headers.timestamp, headers.signature, rawBody)) {
-    return { status: 401, body: { error: "signature invalide" } };
+    return { status: 401, body: { error: "invalid signature" } };
   }
 
   let email: z.infer<typeof InboundEmail>;
   try {
     email = InboundEmail.parse(JSON.parse(rawBody));
   } catch {
-    return { status: 400, body: { error: "contenu invalide" } };
+    return { status: 400, body: { error: "invalid payload" } };
   }
 
   const token = inboxTokenFromAddress(email.to, deps.domain);
   const restaurantId = token
     ? ((await db.execute(sql`select restaurant_id_for_inbox(${token}) as id`)).rows[0]?.id as string | null)
     : null;
-  if (!restaurantId) return { status: 404, body: { error: "adresse inconnue" } };
+  if (!restaurantId) return { status: 404, body: { error: "unknown address" } };
 
   const results: IngestResult[] = [];
   for (const a of email.attachments) {
@@ -69,7 +69,7 @@ export async function handleInboundEmail(
       data: Buffer.from(a.contentBase64, "base64"),
       filename: a.filename,
       mimeType: a.contentType,
-      kind: "invoice", // par défaut ; un classement automatique viendra plus tard
+      kind: "invoice", // default; automatic classification will come later
       source: "email",
       sender: email.from.slice(0, 320),
     }, deps));

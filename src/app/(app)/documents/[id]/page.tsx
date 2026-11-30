@@ -64,7 +64,10 @@ async function DocumentDetail({ params }: { params: Promise<{ id: string }> }) {
       {invoice?.status === "failed" && (
         <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          <p>La lecture a échoué : {invoice.error ?? "erreur inconnue"}. Le document reste conservé.</p>
+          <p>
+            La lecture a échoué. Le document reste conservé.
+            {invoice.error && <span className="mt-1 block font-mono text-xs opacity-80">{invoice.error}</span>}
+          </p>
         </div>
       )}
 

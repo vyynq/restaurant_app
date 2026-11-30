@@ -1,5 +1,5 @@
-// Stockage objet derrière une interface (décision 0004) :
-// disque local en dev/test, S3 compatible (Cloudflare R2, Scaleway, OCI) ailleurs.
+// Object storage behind an interface (decision 0004):
+// local disk in dev/test, S3-compatible (Cloudflare R2, Scaleway, OCI) elsewhere.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -9,7 +9,7 @@ export interface ObjectStore {
   get(key: string): Promise<Buffer>;
 }
 
-/** Clé d'un document : dérivée de son empreinte, donc idempotente. */
+/** Document key: derived from its fingerprint, hence idempotent. */
 export const documentKey = (restaurantId: string, sha256: string) => `restaurants/${restaurantId}/${sha256}`;
 
 export class LocalStore implements ObjectStore {
@@ -17,7 +17,7 @@ export class LocalStore implements ObjectStore {
 
   private resolve(key: string) {
     const full = path.resolve(this.root, key);
-    if (!full.startsWith(path.resolve(this.root) + path.sep)) throw new Error("Clé de stockage invalide");
+    if (!full.startsWith(path.resolve(this.root) + path.sep)) throw new Error("Invalid storage key");
     return full;
   }
 
@@ -41,7 +41,7 @@ export class S3Store implements ObjectStore {
     this.client = new S3Client({
       endpoint: config.endpoint,
       region: config.region,
-      forcePathStyle: true, // requis par certains services S3 compatibles, sans effet gênant ailleurs
+      forcePathStyle: true, // required by some S3-compatible services, harmless elsewhere
       credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
     });
   }
@@ -59,12 +59,12 @@ export class S3Store implements ObjectStore {
   }
 }
 
-/** Choisit l'implémentation selon STORAGE_DRIVER (local par défaut). */
+/** Picks the implementation from STORAGE_DRIVER (local by default). */
 export function storeFromEnv(): ObjectStore {
   if (process.env.STORAGE_DRIVER === "s3") {
     const need = (k: string) => {
       const v = process.env[k];
-      if (!v) throw new Error(`${k} manquant`);
+      if (!v) throw new Error(`${k} is missing`);
       return v;
     };
     return new S3Store(need("S3_BUCKET"), {

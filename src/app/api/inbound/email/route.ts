@@ -2,17 +2,17 @@ import { handleInboundEmail } from "@/server/inbound/email";
 import { enqueueExtraction } from "@/server/queue";
 import { storeFromEnv } from "@/server/storage";
 
-const MAX_BODY_BYTES = 30 * 1024 * 1024; // pièces jointes encodées en base64 (+33 %)
+const MAX_BODY_BYTES = 30 * 1024 * 1024; // base64-encoded attachments (+33%)
 
 export async function POST(request: Request) {
   const secret = process.env.INBOUND_EMAIL_SECRET;
   const domain = process.env.INBOUND_EMAIL_DOMAIN;
   if (!secret || !domain) {
-    return Response.json({ error: "réception e-mail non configurée" }, { status: 503 });
+    return Response.json({ error: "email intake is not configured" }, { status: 503 });
   }
 
   const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > MAX_BODY_BYTES) return Response.json({ error: "trop volumineux" }, { status: 413 });
+  if (length > MAX_BODY_BYTES) return Response.json({ error: "payload too large" }, { status: 413 });
 
   const rawBody = await request.text();
   const res = await handleInboundEmail(

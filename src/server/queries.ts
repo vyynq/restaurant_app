@@ -86,7 +86,7 @@ export async function getOverview(restaurantId: string) {
     listDocuments(restaurantId, 5),
   ]);
 
-  // Moyennes pondérées par les ventes : un plat vendu 400 fois compte plus qu'un plat vendu 20 fois.
+  // Sales-weighted averages: a dish sold 400 times weighs more than one sold 20 times.
   const sold = margins.rows.filter((r) => r.qtySold > 0);
   const revenue = sold.reduce((s, r) => s + r.priceHt * r.qtySold, 0);
   const cost = sold.reduce((s, r) => s + r.cost * r.qtySold, 0);

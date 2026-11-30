@@ -1,4 +1,4 @@
-// Formats français, fuseau de Paris (le serveur peut tourner en UTC).
+// French formatting, Paris time zone (the server may run in UTC).
 const TZ = "Europe/Paris";
 
 export const eur = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });

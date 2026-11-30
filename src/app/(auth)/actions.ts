@@ -9,7 +9,7 @@ import { createRestaurantForUser } from "@/server/accounts";
 
 export type FormState = { error?: string; fields?: Record<string, string> } | undefined;
 
-/** N'autorise qu'un chemin interne : empêche les redirections ouvertes vers un autre site. */
+/** Only allows an internal path: prevents open redirects to another site. */
 function safeNext(value: FormDataEntryValue | null): string {
   const v = typeof value === "string" ? value : "";
   return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/";
@@ -35,7 +35,7 @@ export async function signUpAction(_: FormState, form: FormData): Promise<FormSt
     userId = res.user.id;
   } catch (e) {
     if (e instanceof APIError) {
-      // Même message que l'adresse existe ou non : on ne révèle pas qui est inscrit.
+      // Same message whether the address exists or not: never reveal who is registered.
       return { error: "Inscription impossible avec ces informations. Si vous avez déjà un compte, connectez-vous.", fields };
     }
     throw e;
@@ -66,10 +66,10 @@ export async function signInAction(_: FormState, form: FormData): Promise<FormSt
     }
     throw e;
   }
-  redirect(safeNext(form.get("suite")));
+  redirect(safeNext(form.get("next")));
 }
 
 export async function signOutAction() {
   await auth.api.signOut({ headers: await headers() });
-  redirect("/connexion");
+  redirect("/sign-in");
 }

@@ -1,4 +1,4 @@
-// Règles d'acceptation des documents entrants, indépendantes du transport (upload, e-mail…).
+// Acceptance rules for incoming documents, independent of the channel (upload, email…).
 
 export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024; // 20 Mo
 
@@ -8,11 +8,11 @@ export const ACCEPTED_MIME_TYPES = new Set([
   "image/png",
   "image/webp",
   "image/heic",
-  "application/xml", // factures électroniques structurées (UBL, CII)
+  "application/xml", // structured e-invoices (UBL, CII)
   "text/xml",
 ]);
 
-/** En dessous de cette taille, une image jointe à un e-mail est presque toujours un logo de signature. */
+/** Below this size, an image attached to an email is almost always a signature logo. */
 const SIGNATURE_IMAGE_MAX_BYTES = 20 * 1024;
 
 export type RejectReason = "unsupported_type" | "too_large" | "empty" | "signature_image";
@@ -26,7 +26,7 @@ export function checkDocument(mimeType: string, size: number, opts: { fromEmail?
   return null;
 }
 
-/** Extrait le jeton de réception d'une adresse "Nom <jeton@domaine>" ou "jeton@domaine". */
+/** Extracts the inbox token from an address like "Name <token@domain>" or "token@domain". */
 export function inboxTokenFromAddress(address: string, domain: string): string | null {
   const email = (address.match(/<([^>]+)>/)?.[1] ?? address).trim().toLowerCase();
   const [local, host] = email.split("@");

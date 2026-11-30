@@ -5,14 +5,14 @@ import { db } from "./client";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * Exécute `fn` dans une transaction limitée à un restaurant.
+ * Runs `fn` in a transaction scoped to one restaurant.
  *
- * set_config(..., true) rend le réglage local à la transaction : il disparaît au
- * COMMIT/ROLLBACK, donc une connexion rendue au pool ne garde jamais le tenant
- * précédent. Toute requête faite hors de withTenant ne voit aucune ligne métier.
+ * set_config(..., true) makes the setting local to the transaction: it disappears on
+ * COMMIT/ROLLBACK, so a connection returned to the pool never keeps the previous
+ * tenant. Any query outside withTenant sees no business rows.
  */
 export async function withTenant<T>(restaurantId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  const id = z.uuid().parse(restaurantId); // jamais de valeur non validée dans le contexte SQL
+  const id = z.uuid().parse(restaurantId); // never an unvalidated value in the SQL context
   return db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.restaurant_id', ${id}, true)`);
     return fn(tx);

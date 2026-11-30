@@ -18,14 +18,15 @@ export interface DishMarginRow {
   warnings: string[];
 }
 
-/** Marge de chaque plat d'un restaurant, au dernier prix connu de chaque ingrédient. */
+/** Margin of each dish of a restaurant, at the last known price of each ingredient.
+ * Warnings are user-facing, hence in French. */
 export async function getDishMargins(restaurantId: string): Promise<{ threshold: number; rows: DishMarginRow[] }> {
   return withTenant(restaurantId, async (tx) => {
     const [restaurant] = (await tx.execute(sql`select margin_threshold_pct from restaurants`)).rows as {
       margin_threshold_pct: string;
     }[];
 
-    // Dernier prix par ingrédient : LATERAL + LIMIT 1, servi par l'index (ingredient_id, effective_at DESC).
+    // Last price per ingredient: LATERAL + LIMIT 1, served by the (ingredient_id, effective_at DESC) index.
     const ings = (await tx.execute(sql`
       select i.id, i.name, i.base_unit, p.price_per_base_unit
       from ingredients i

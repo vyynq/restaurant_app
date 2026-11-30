@@ -40,7 +40,7 @@ async function UserMenu() {
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      {/* Barre latérale (ordinateur) */}
+      {/* Sidebar (desktop) */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-border bg-bg-subtle px-3 py-4 md:flex">
         <div className="px-2.5 pb-5"><Logo /></div>
         <div className="mx-1 mb-4 flex items-center gap-2 rounded-lg border border-border bg-bg px-2.5 py-2 text-[13px] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
@@ -51,7 +51,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <div className="mt-auto"><Suspense><UserMenu /></Suspense></div>
       </aside>
 
-      {/* En-tête (mobile) */}
+      {/* Header (mobile) */}
       <header className="sticky top-0 z-10 border-b border-border bg-bg/80 px-4 pt-3 pb-2 backdrop-blur md:hidden">
         <div className="mb-2 flex items-center justify-between">
           <Logo />

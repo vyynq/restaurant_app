@@ -7,32 +7,32 @@ const history = [
 ];
 
 describe("detectPriceIncrease", () => {
-  it("détecte une hausse au-dessus du seuil par rapport au DERNIER prix", () => {
+  it("detects an increase above the threshold against the LAST price", () => {
     const c = detectPriceIncrease(history, { pricePerBaseUnit: 5.2, date: "2026-11-12", supplier: "Metro" }, 5, 30);
-    expect(c?.changePct).toBe(18.2); // 4,40 -> 5,20
+    expect(c?.changePct).toBe(18.2); // 4.40 -> 5.20
     expect(c?.previous.date).toBe("2026-10-05");
-    expect(c?.monthlyImpact).toBe(24); // 0,80 € × 30 l
+    expect(c?.monthlyImpact).toBe(24); // €0.80 × 30 l
   });
 
-  it("ignore une hausse sous le seuil et les baisses", () => {
+  it("ignores increases below the threshold and decreases", () => {
     expect(detectPriceIncrease(history, { pricePerBaseUnit: 4.5, date: "2026-11-12" }, 5)).toBeNull();
     expect(detectPriceIncrease(history, { pricePerBaseUnit: 3.9, date: "2026-11-12" }, 5)).toBeNull();
   });
 
-  it("ignore l'historique postérieur (facture ancienne importée en retard)", () => {
+  it("ignores later history (old invoice imported late)", () => {
     expect(detectPriceIncrease(history, { pricePerBaseUnit: 4.9, date: "2026-09-10" }, 5)?.previous.date)
       .toBe("2026-09-02");
   });
 
-  it("n'alerte pas sans prix antérieur", () => {
+  it("does not alert without an earlier price", () => {
     expect(detectPriceIncrease([], { pricePerBaseUnit: 5, date: "2026-11-12" }, 5)).toBeNull();
   });
 });
 
 describe("describePriceIncrease", () => {
-  it("rédige un message clair", () => {
+  it("writes a clear message (French, user-facing)", () => {
     const c = detectPriceIncrease(history, { pricePerBaseUnit: 5.2, date: "2026-11-12", supplier: "Metro" }, 5, 30)!;
-    // Intl insère des espaces insécables (fines) en français : on les normalise pour comparer.
+    // Intl inserts (narrow) no-break spaces in French: normalize them before comparing.
     expect(describePriceIncrease("Crème 35 %", c).replace(/[\u202f\u00a0]/g, " ")).toBe(
       "Crème 35 % chez Metro : 4,40 € → 5,20 € (+18,2 %), soit environ 24,00 € de plus par mois.",
     );

@@ -10,7 +10,7 @@ export interface CurrentContext {
   role: Role;
 }
 
-/** Session et restaurant de la requête courante, ou null si non connecté / sans restaurant. */
+/** Session and restaurant of the current request, or null when signed out / without a restaurant. */
 export async function getCurrentContext(): Promise<CurrentContext | null> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
@@ -23,14 +23,14 @@ export async function getCurrentContext(): Promise<CurrentContext | null> {
   };
 }
 
-/** Pour les pages : redirige vers la connexion si besoin. */
+/** For pages: redirects to sign-in when needed. */
 export async function requireContext(): Promise<CurrentContext> {
   const ctx = await getCurrentContext();
-  if (!ctx) redirect("/connexion");
+  if (!ctx) redirect("/sign-in");
   return ctx;
 }
 
-/** Pour les routes d'API : identifiant du restaurant, ou null (→ 401). */
+/** For API routes: the restaurant id, or null (→ 401). */
 export async function getCurrentRestaurantId(): Promise<string | null> {
   return (await getCurrentContext())?.restaurantId ?? null;
 }

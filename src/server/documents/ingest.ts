@@ -30,8 +30,8 @@ export type IngestResult =
   | { status: "rejected"; reason: RejectReason };
 
 /**
- * Point d'entrée unique des documents (décision 0004) : contrôle, déduplication par SHA-256,
- * stockage immuable, enregistrement, puis extraction en arrière-plan pour les factures.
+ * Single entry point for documents (decision 0004): validation, SHA-256 deduplication,
+ * immutable storage, persistence, then background extraction for invoices.
  */
 export async function ingestDocument(input: IngestInput, deps: IngestDeps): Promise<IngestResult> {
   const reason = checkDocument(input.mimeType, input.data.length, { fromEmail: input.source === "email" });
@@ -47,8 +47,8 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
   const existing = await findExisting();
   if (existing) return { status: "duplicate", documentId: existing.id };
 
-  // Écrit l'objet avant la ligne : la clé dépend du contenu, donc réécrire est sans effet,
-  // et un objet orphelin (si l'insertion échoue) reste inoffensif.
+  // Write the object before the row: the key depends on the content, so rewriting is a no-op,
+  // and an orphan object (if the insert fails) is harmless.
   const storageKey = documentKey(input.restaurantId, sha256);
   await deps.store.put(storageKey, input.data, input.mimeType);
 
@@ -64,7 +64,7 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
       source: input.source,
       sender: input.sender,
     }).onConflictDoNothing().returning({ id: documents.id });
-    if (!doc) return null; // reçu en même temps par un autre canal
+    if (!doc) return null; // received at the same time through another channel
 
     let invoiceId: string | null = null;
     if (input.kind === "invoice") {
@@ -81,7 +81,7 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
     return { status: "duplicate", documentId: doc!.id };
   }
 
-  // Après le COMMIT : le worker est sûr de trouver la facture.
+  // After COMMIT: the worker is guaranteed to find the invoice.
   if (created.invoiceId) {
     await deps.enqueueExtraction({ restaurantId: input.restaurantId, invoiceId: created.invoiceId });
   }

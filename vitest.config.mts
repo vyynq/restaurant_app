@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => ({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
-    env: loadEnv(mode, process.cwd(), ""), // charge .env s'il existe (tests d'intégration)
-    fileParallelism: false, // les tests d'intégration partagent la même base
+    env: loadEnv(mode, process.cwd(), ""), // loads .env when present (integration tests)
+    fileParallelism: false, // integration tests share one database
   },
 }));

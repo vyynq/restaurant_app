@@ -1,11 +1,11 @@
-// Contrat de l'extraction de facture, quel que soit le modèle d'IA utilisé.
+// Invoice extraction contract, whatever AI model is used.
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
 export const ExtractedLine = z.object({
-  label: z.string().min(1), // libellé tel qu'écrit sur la facture
+  label: z.string().min(1), // label exactly as printed on the invoice
   qty: z.number().positive(),
-  unit: z.string().min(1), // unité brute : "kg", "colis 5kg", "6x1L"...
+  unit: z.string().min(1), // raw unit: "kg", "5kg case", "6x1L"...
   unitPriceHt: z.number().nonnegative(),
   confidence: z.number().min(0).max(1),
 });
@@ -18,18 +18,18 @@ export const ExtractedInvoice = z.object({
 });
 export type ExtractedInvoice = z.infer<typeof ExtractedInvoice>;
 
-/** Toute implémentation (Gemini, autre modèle, parseur par fournisseur) respecte ce contrat. */
+/** Every implementation (Gemini, another model, a per-supplier parser) honors this contract. */
 export interface InvoiceExtractor {
   readonly name: string;
   extract(file: Buffer, mimeType: string): Promise<ExtractedInvoice>;
 }
 
-/** Empreinte du fichier : sert à ne jamais traiter (ni payer) deux fois la même facture. */
+/** File fingerprint: ensures the same invoice is never processed (or paid for) twice. */
 export function fileSha256(file: Buffer): string {
   return createHash("sha256").update(file).digest("hex");
 }
 
-/** Lignes à faire relire par un humain : confiance faible ou total incohérent. */
+/** Lines a human should review: low confidence or inconsistent total. */
 export function linesToReview(inv: ExtractedInvoice, minConfidence = 0.8): number[] {
   const low = inv.lines.flatMap((l, i) => (l.confidence < minConfidence ? [i] : []));
   if (inv.totalHt === null) return low;

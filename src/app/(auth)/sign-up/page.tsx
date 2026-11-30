@@ -23,7 +23,7 @@ export default function SignUpPage() {
       />
       <p className="mt-6 text-center text-sm text-fg-muted">
         Déjà un compte ?{" "}
-        <Link href="/connexion" className="font-medium text-fg underline-offset-4 hover:underline">Se connecter</Link>
+        <Link href="/sign-in" className="font-medium text-fg underline-offset-4 hover:underline">Se connecter</Link>
       </p>
     </>
   );

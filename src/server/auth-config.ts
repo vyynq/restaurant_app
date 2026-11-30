@@ -1,14 +1,14 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { pool } from "@/server/db/client";
 
-// Authentification (Better Auth), branchée sur le même PostgreSQL via app_user.
-// Les tables auth_* sont créées par migrations/0003_auth.sql (le SQL versionné fait foi) ;
-// les noms de colonnes sont mappés en snake_case comme le reste du schéma.
+// Authentication (Better Auth), on the same PostgreSQL through app_user.
+// The auth_* tables are created by migrations/0003_auth.sql (versioned SQL is the source of truth);
+// column names are mapped to snake_case like the rest of the schema.
 const ts = { createdAt: "created_at", updatedAt: "updated_at" };
 
 /**
- * Construit l'instance d'authentification. Sans dépendance à Next.js : utilisable par
- * les scripts (seed) et les tests. L'application passe par src/server/auth.ts.
+ * Builds the auth instance. No Next.js dependency: usable from scripts (seed) and tests.
+ * The app goes through src/server/auth.ts.
  */
 export function createAuth(plugins: BetterAuthPlugin[] = []) {
   return betterAuth({
@@ -22,7 +22,7 @@ export function createAuth(plugins: BetterAuthPlugin[] = []) {
       minPasswordLength: 10,
       maxPasswordLength: 128,
       autoSignIn: true,
-      // Passera à true quand l'envoi d'e-mails sera branché (phase 2).
+      // Switches to true once email sending is wired (phase 2).
       requireEmailVerification: false,
     },
 
@@ -33,8 +33,8 @@ export function createAuth(plugins: BetterAuthPlugin[] = []) {
     session: {
       modelName: "auth_session",
       fields: { expiresAt: "expires_at", ipAddress: "ip_address", userAgent: "user_agent", userId: "user_id", ...ts },
-      expiresIn: 60 * 60 * 24 * 30, // 30 jours
-      updateAge: 60 * 60 * 24, // prolongée au plus une fois par jour
+      expiresIn: 60 * 60 * 24 * 30, // 30 days
+      updateAge: 60 * 60 * 24, // extended at most once a day
     },
     account: {
       modelName: "auth_account",
@@ -55,7 +55,7 @@ export function createAuth(plugins: BetterAuthPlugin[] = []) {
       fields: { expiresAt: "expires_at", ...ts },
     },
 
-    // Limitation de débit sur les routes sensibles (connexion, inscription).
+    // Rate limiting on sensitive routes (sign-in, sign-up).
     rateLimit: {
       enabled: true,
       window: 60,

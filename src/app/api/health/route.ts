@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 
-/** Sonde de santé pour le reverse proxy et le monitoring. */
+/** Health probe for the reverse proxy and monitoring. */
 export async function GET() {
   try {
     await db.execute(sql`select 1`);

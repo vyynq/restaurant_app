@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Thème : neutres zinc, un seul accent (vert, couleur de la marge), mode sombre automatique. */
+/* Theme: zinc neutrals, a single accent (green, the color of margin), automatic dark mode. */
 :root {
   --bg: #ffffff;
   --bg-subtle: #fafafa;

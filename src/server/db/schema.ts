@@ -1,6 +1,6 @@
-// Schéma Drizzle : miroir typé de migrations/*.sql.
-// Les migrations SQL font foi (elles portent aussi le RLS et les rôles) ;
-// ce fichier sert uniquement à écrire des requêtes typées.
+// Drizzle schema: typed mirror of migrations/*.sql.
+// The SQL migrations are the source of truth (they also hold RLS and roles);
+// this file only exists to write typed queries.
 import { sql } from "drizzle-orm";
 import {
   pgTable, pgEnum, uuid, text, numeric, date, timestamp, real, integer, jsonb, primaryKey, unique,
@@ -13,7 +13,7 @@ export const alertKind = pgEnum("alert_kind", ["price_up", "margin_low"]);
 export const documentKind = pgEnum("document_kind", ["invoice", "delivery_note", "contract", "menu", "pos_report", "other"]);
 export const documentSource = pgEnum("document_source", ["upload", "email", "einvoice"]);
 
-// Comptes gérés par Better Auth (migration 0003) : seules les colonnes utiles aux requêtes.
+// Accounts managed by Better Auth (migration 0003): only the columns our queries need.
 export const authUser = pgTable("auth_user", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),

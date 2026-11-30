@@ -1,4 +1,4 @@
-// Lien entre comptes et restaurants. Sans dépendance à Next.js (utilisé par le seed et les tests).
+// Link between accounts and restaurants. No Next.js dependency (used by the seed and the tests).
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/server/db/client";
@@ -8,9 +8,9 @@ import { memberships, restaurants } from "@/server/db/schema";
 export type Role = (typeof memberships.$inferSelect)["role"];
 
 /**
- * Restaurant auquel un utilisateur a accès. memberships n'est pas soumise au RLS
- * (il faut la lire avant de connaître le tenant) : le filtre par user_id est donc
- * la seule barrière, et il est fait ici et nulle part ailleurs.
+ * Restaurant a user has access to. memberships is not subject to RLS (it must be read
+ * before the tenant is known): the user_id filter is therefore the only barrier,
+ * and it is applied here and nowhere else.
  */
 export async function membershipForUser(userId: string): Promise<{ restaurantId: string; role: Role } | null> {
   const [m] = await db
@@ -21,7 +21,7 @@ export async function membershipForUser(userId: string): Promise<{ restaurantId:
   return m ?? null;
 }
 
-/** Crée un restaurant et en fait de l'utilisateur le patron. */
+/** Creates a restaurant and makes the user its owner. */
 export async function createRestaurantForUser(userId: string, name: string): Promise<string> {
   const restaurantId = randomUUID();
   await withTenant(restaurantId, async (tx) => {

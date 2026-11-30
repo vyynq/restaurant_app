@@ -3,17 +3,17 @@ import { classifyMenu, dishCost, dishMargin, type IngredientCost } from "./costi
 import { toBase, UnitError } from "./units";
 
 describe("toBase", () => {
-  it("convertit grammes, centilitres et pièces", () => {
+  it("converts grams, centiliters and pieces", () => {
     expect(toBase(250, "g", "kg")).toBeCloseTo(0.25);
     expect(toBase(5, "cl", "l")).toBeCloseTo(0.05);
     expect(toBase(2, "Pièces", "piece")).toBe(2);
   });
 
-  it("refuse de convertir une masse en volume", () => {
+  it("refuses to convert a mass into a volume", () => {
     expect(() => toBase(100, "g", "l")).toThrow(UnitError);
   });
 
-  it("refuse une unité inconnue", () => {
+  it("refuses an unknown unit", () => {
     expect(() => toBase(1, "poignée", "kg")).toThrow(UnitError);
   });
 });
@@ -26,12 +26,12 @@ describe("dishCost", () => {
     ["truffe", { name: "Truffe", baseUnit: "kg", pricePerBaseUnit: null }],
   ]);
 
-  it("additionne les ingrédients et applique la perte", () => {
+  it("sums ingredients and applies prep loss", () => {
     const r = dishCost(
       [
-        { ingredientId: "boeuf", qty: 150, unit: "g", lossPct: 0 }, // 0,15 × 12 = 1,80
-        { ingredientId: "pain", qty: 1, unit: "piece", lossPct: 0 }, // 0,45
-        { ingredientId: "creme", qty: 4, unit: "cl", lossPct: 20 }, // 0,04 / 0,8 × 5,2 = 0,26
+        { ingredientId: "boeuf", qty: 150, unit: "g", lossPct: 0 }, // 0.15 × 12 = 1.80
+        { ingredientId: "pain", qty: 1, unit: "piece", lossPct: 0 }, // 0.45
+        { ingredientId: "creme", qty: 4, unit: "cl", lossPct: 20 }, // 0.04 / 0.8 × 5.2 = 0.26
       ],
       ingredients,
     );
@@ -40,7 +40,7 @@ describe("dishCost", () => {
     expect(r.unitErrors).toEqual([]);
   });
 
-  it("signale les ingrédients sans prix et les erreurs d'unité", () => {
+  it("reports ingredients without a price and unit errors", () => {
     const r = dishCost(
       [
         { ingredientId: "truffe", qty: 5, unit: "g", lossPct: 0 },
@@ -55,19 +55,19 @@ describe("dishCost", () => {
 });
 
 describe("dishMargin", () => {
-  it("calcule la marge sur le prix HT (TVA 10 %)", () => {
-    const m = dishMargin(16.5, 0.1, 4.5); // 16,50 TTC -> 15,00 HT
+  it("computes the margin on the price excl. VAT (10% VAT)", () => {
+    const m = dishMargin(16.5, 0.1, 4.5); // 16.50 incl. VAT -> 15.00 excl. VAT
     expect(m).toEqual({ priceHt: 15, cost: 4.5, margin: 10.5, marginPct: 70, foodCostPct: 30 });
   });
 });
 
 describe("classifyMenu", () => {
-  it("range les plats dans les quatre cases", () => {
+  it("puts dishes in the four quadrants", () => {
     const c = classifyMenu([
-      { id: "burger", margin: 11, qtySold: 400 }, // populaire, rentable
-      { id: "salade", margin: 6, qtySold: 350 }, // populaire, peu rentable
-      { id: "homard", margin: 22, qtySold: 20 }, // peu vendu, rentable
-      { id: "quiche", margin: 4, qtySold: 30 }, // ni l'un ni l'autre
+      { id: "burger", margin: 11, qtySold: 400 }, // popular, profitable
+      { id: "salade", margin: 6, qtySold: 350 }, // popular, less profitable
+      { id: "homard", margin: 22, qtySold: 20 }, // rarely sold, profitable
+      { id: "quiche", margin: 4, qtySold: 30 }, // neither
     ]);
     expect(Object.fromEntries(c)).toEqual({
       burger: "star",
@@ -77,7 +77,7 @@ describe("classifyMenu", () => {
     });
   });
 
-  it("ne classe rien sans ventes", () => {
+  it("classifies nothing without sales", () => {
     expect(classifyMenu([{ id: "a", margin: 5, qtySold: 0 }]).size).toBe(0);
   });
 });

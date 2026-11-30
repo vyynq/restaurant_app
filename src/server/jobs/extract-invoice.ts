@@ -11,9 +11,9 @@ export interface ExtractDeps {
 }
 
 /**
- * Extrait les lignes d'une facture et les enregistre, à valider ensuite par le restaurateur.
- * L'appel au modèle se fait HORS transaction : on ne garde pas une connexion
- * ouverte pendant les ~20 s d'un appel d'API.
+ * Extracts an invoice's lines and stores them, for the restaurant owner to validate.
+ * The model call happens OUTSIDE any transaction: no connection is held open
+ * during the ~20 s of an API call.
  */
 export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoiceJob, deps: ExtractDeps) {
   const source = await withTenant(restaurantId, async (tx) => {
@@ -29,14 +29,14 @@ export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoice
       .where(eq(documents.id, row.documentId));
     return doc;
   });
-  if (!source) throw new Error(`Facture ${invoiceId} introuvable pour ce restaurant`);
+  if (!source) throw new Error(`Invoice ${invoiceId} not found for this restaurant`);
 
   try {
     const data = await deps.store.get(source.storageKey);
     const extracted = ExtractedInvoice.parse(await deps.extractor.extract(data, source.mimeType));
 
     await withTenant(restaurantId, async (tx) => {
-      await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId)); // job rejouable
+      await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId)); // job can be replayed
       if (extracted.lines.length > 0) {
         await tx.insert(invoiceLines).values(
           extracted.lines.map((l) => ({
@@ -67,6 +67,6 @@ export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoice
         .set({ status: "failed", error: err instanceof Error ? err.message : String(err) })
         .where(eq(invoices.id, invoiceId)),
     );
-    throw err; // pg-boss réessaiera selon la politique de la file
+    throw err; // pg-boss retries according to the queue policy
   }
 }

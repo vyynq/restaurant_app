@@ -6,7 +6,7 @@ import { signInAction } from "@/app/(auth)/actions";
 
 export const metadata: Metadata = { title: "Connexion" };
 
-export default function SignInPage({ searchParams }: PageProps<"/connexion">) {
+export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   return (
     <>
       <h1 className="text-lg font-semibold tracking-tight">Connexion</h1>
@@ -16,22 +16,22 @@ export default function SignInPage({ searchParams }: PageProps<"/connexion">) {
       </Suspense>
       <p className="mt-6 text-center text-sm text-fg-muted">
         Pas encore de compte ?{" "}
-        <Link href="/inscription" className="font-medium text-fg underline-offset-4 hover:underline">Créer un compte</Link>
+        <Link href="/sign-up" className="font-medium text-fg underline-offset-4 hover:underline">Créer un compte</Link>
       </p>
     </>
   );
 }
 
 async function SignInFormWithNext({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { suite } = await searchParams;
-  return <SignInForm next={typeof suite === "string" ? suite : "/"} />;
+  const { next } = await searchParams;
+  return <SignInForm next={typeof next === "string" ? next : "/"} />;
 }
 
 function SignInForm({ next }: { next: string }) {
   return (
     <AuthForm
       action={signInAction}
-      hidden={{ suite: next }}
+      hidden={{ next }}
       submit="Se connecter"
       pendingLabel="Connexion…"
       fields={[

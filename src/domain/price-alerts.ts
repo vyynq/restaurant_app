@@ -1,4 +1,5 @@
-// Détection des variations de prix d'achat, à chaque nouvelle facture validée.
+// Detects purchase price changes on every validated invoice.
+// describePriceIncrease returns a user-facing message, hence in French.
 
 export interface PricePoint {
   pricePerBaseUnit: number;
@@ -7,20 +8,20 @@ export interface PricePoint {
 }
 
 export interface PriceChange {
-  changePct: number; // arrondi à 0,1 %
+  changePct: number; // rounded to 0.1%
   previous: PricePoint;
   current: PricePoint;
-  /** Surcoût mensuel estimé si la consommation reste celle des 30 derniers jours. */
+  /** Estimated extra monthly cost if consumption stays at the last 30 days' level. */
   monthlyImpact: number | null;
 }
 
 /**
- * Compare un nouveau prix au dernier prix connu d'un ingrédient.
- * Renvoie une hausse si elle dépasse le seuil (en %), sinon null : on n'alerte pas sur
- * les baisses ni sur le bruit (arrondis, petites variations promotionnelles).
+ * Compares a new price with the last known price of an ingredient.
+ * Returns an increase when it exceeds the threshold (in %), otherwise null: no alert on
+ * decreases or on noise (rounding, small promotional variations).
  *
- * @param history prix antérieurs, dans n'importe quel ordre
- * @param monthlyQty quantité achetée sur 30 jours, dans l'unité de base, si connue
+ * @param history earlier prices, in any order
+ * @param monthlyQty quantity bought over 30 days, in the base unit, when known
  */
 export function detectPriceIncrease(
   history: PricePoint[],
@@ -47,7 +48,7 @@ export function detectPriceIncrease(
   };
 }
 
-/** Message lisible pour l'alerte (e-mail, notification). */
+/** Human-readable alert message (email, notification). */
 export function describePriceIncrease(ingredient: string, c: PriceChange): string {
   const eur = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   const where = c.current.supplier ? ` chez ${c.current.supplier}` : "";

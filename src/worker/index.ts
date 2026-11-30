@@ -1,4 +1,4 @@
-// Process worker : consomme les jobs posés par l'API. Lancement : npm run worker
+// Worker process: consumes the jobs queued by the API. Run with: npm run worker
 import { createBoss, QUEUES, type ExtractInvoiceJob } from "@/server/queue";
 import { extractInvoice } from "@/server/jobs/extract-invoice";
 import { FakeExtractor } from "@/server/extraction/fake-extractor";
@@ -11,17 +11,17 @@ async function main() {
   await boss.start();
 
   const deps = {
-    extractor: new FakeExtractor(), // TODO semaine 2 : extracteur Gemini
+    extractor: new FakeExtractor(), // TODO: real extractor, chosen by benchmark (see roadmap)
     store: storeFromEnv(),
   };
 
   await boss.work<ExtractInvoiceJob>(QUEUES.extractInvoice, async ([job]) => {
     const result = await extractInvoice(job.data, deps);
-    console.log(`[extract-invoice] ${job.data.invoiceId} : ${result.lines} lignes`);
+    console.log(`[extract-invoice] ${job.data.invoiceId}: ${result.lines} lines`);
     return result;
   });
 
-  console.log("Worker prêt");
+  console.log("Worker ready");
 
   const shutdown = async () => {
     await boss.stop({ graceful: true });

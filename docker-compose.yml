@@ -1,7 +1,7 @@
-# Environnement de développement local : PostgreSQL.
-# L'application et le worker tournent sur la machine (npm run dev / npm run worker).
-# Les documents sont stockés dans un dossier local (STORAGE_DRIVER=local) ; le stockage S3
-# (Cloudflare R2, Scaleway, OCI) se teste directement sur l'environnement de pré-production.
+# Local development environment: PostgreSQL.
+# The app and the worker run on the host (npm run dev / npm run worker).
+# Documents are stored in a local folder (STORAGE_DRIVER=local); S3 storage
+# (Cloudflare R2, Scaleway, OCI) is tested on the staging environment.
 services:
   postgres:
     image: postgres:16-alpine
@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: owner
       POSTGRES_DB: copilote
     ports:
-      - "127.0.0.1:5432:5432" # lié à localhost uniquement, jamais exposé sur le réseau
+      - "127.0.0.1:5432:5432" # bound to localhost only, never exposed on the network
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

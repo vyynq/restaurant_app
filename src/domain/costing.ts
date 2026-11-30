@@ -1,32 +1,32 @@
-// Calcul du coût matière, de la marge et du classement de la carte.
-// Fonctions pures : aucune dépendance à la base, testables isolément.
+// Food cost, margin and menu classification.
+// Pure functions: no database dependency, testable in isolation.
 import { toBase, UnitError, type BaseUnit } from "./units";
 
 export interface RecipeItem {
   ingredientId: string;
-  qty: number; // quantité NETTE dans l'assiette
+  qty: number; // NET quantity on the plate
   unit: string;
-  lossPct: number; // perte à la préparation (épluchage, parage, cuisson), en %
+  lossPct: number; // prep loss (peeling, trimming, cooking), in %
 }
 
 export interface IngredientCost {
   name: string;
   baseUnit: BaseUnit;
-  pricePerBaseUnit: number | null; // null tant qu'aucune facture n'a donné de prix
+  pricePerBaseUnit: number | null; // null until an invoice provides a price
 }
 
 export interface DishCost {
-  cost: number; // coût matière d'une portion, HT
+  cost: number; // food cost of one portion, excl. VAT
   lines: { ingredientId: string; grossBaseQty: number; cost: number }[];
-  missingPrices: string[]; // ingrédients sans prix : le coût est sous-estimé
+  missingPrices: string[]; // ingredients without a price: the cost is underestimated
   unitErrors: string[];
 }
 
 const round = (n: number, digits = 2) => Math.round(n * 10 ** digits) / 10 ** digits;
 
 /**
- * Coût d'une portion. La quantité achetée est la quantité nette divisée par le
- * rendement : 100 g net avec 20 % de perte demandent 100 / 0,8 = 125 g achetés.
+ * Cost of one portion. The purchased quantity is the net quantity divided by the
+ * yield: 100 g net with 20% loss requires 100 / 0.8 = 125 g purchased.
  */
 export function dishCost(items: RecipeItem[], ingredients: Map<string, IngredientCost>): DishCost {
   const out: DishCost = { cost: 0, lines: [], missingPrices: [], unitErrors: [] };
@@ -64,9 +64,9 @@ export function dishCost(items: RecipeItem[], ingredients: Map<string, Ingredien
 export interface DishMargin {
   priceHt: number;
   cost: number;
-  margin: number; // marge brute par portion, HT
-  marginPct: number; // marge / prix HT
-  foodCostPct: number; // coût / prix HT
+  margin: number; // gross margin per portion, excl. VAT
+  marginPct: number; // margin / price excl. VAT
+  foodCostPct: number; // cost / price excl. VAT
 }
 
 export function dishMargin(priceTtc: number, vatRate: number, cost: number): DishMargin {
@@ -84,11 +84,11 @@ export function dishMargin(priceTtc: number, vatRate: number, cost: number): Dis
 export type MenuClass = "star" | "plowhorse" | "puzzle" | "dog";
 
 /**
- * Menu engineering (méthode Kasavana & Smith) :
- * - populaire si sa part des ventes ≥ 70 % de la part moyenne (0,7 / nombre de plats) ;
- * - rentable si sa marge unitaire ≥ la marge moyenne pondérée par les ventes.
- * star = populaire et rentable, plowhorse = populaire peu rentable,
- * puzzle = rentable peu vendu, dog = ni l'un ni l'autre.
+ * Menu engineering (Kasavana & Smith method):
+ * - popular when its share of sales ≥ 70% of the average share (0.7 / number of dishes);
+ * - profitable when its unit margin ≥ the sales-weighted average margin.
+ * star = popular and profitable, plowhorse = popular but less profitable,
+ * puzzle = profitable but rarely sold, dog = neither.
  */
 export function classifyMenu(dishes: { id: string; margin: number; qtySold: number }[]): Map<string, MenuClass> {
   const result = new Map<string, MenuClass>();

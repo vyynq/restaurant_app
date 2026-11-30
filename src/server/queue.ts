@@ -10,16 +10,16 @@ export interface ExtractInvoiceJob {
 }
 
 /**
- * pg-boss en tant que app_user : le schéma "pgboss" est installé par le script de
- * migration (avec le rôle propriétaire), donc ici ni création ni migration.
+ * pg-boss as app_user: the "pgboss" schema is installed by the migration script
+ * (with the owner role), so no creation or migration happens here.
  */
 export function createBoss(): PgBoss {
   const connectionString = process.env.APP_DATABASE_URL;
-  if (!connectionString) throw new Error("APP_DATABASE_URL manquant");
+  if (!connectionString) throw new Error("APP_DATABASE_URL is missing");
   return new PgBoss({ connectionString, migrate: false, createSchema: false });
 }
 
-// Instance partagée par les routes de l'API (process Next.js long, sur VPS).
+// Instance shared by API routes (long-running Next.js process on a VPS).
 const globalForBoss = globalThis as unknown as { boss?: Promise<PgBoss> };
 
 export function getBoss(): Promise<PgBoss> {
@@ -34,6 +34,6 @@ export function getBoss(): Promise<PgBoss> {
 
 export async function enqueueExtraction(job: ExtractInvoiceJob): Promise<void> {
   const boss = await getBoss();
-  // singletonKey : une même facture n'est mise en file qu'une fois à la fois.
+  // singletonKey: a given invoice is queued only once at a time.
   await boss.send(QUEUES.extractInvoice, job, { singletonKey: job.invoiceId });
 }

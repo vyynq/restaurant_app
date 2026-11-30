@@ -49,7 +49,7 @@ async function Overview() {
           title="Marge par plat"
           className="lg:col-span-3"
           flush
-          action={<Link href="/carte" className="flex items-center gap-1 text-xs text-fg-muted hover:text-fg">Tout voir <ArrowRight className="size-3" /></Link>}
+          action={<Link href="/menu" className="flex items-center gap-1 text-xs text-fg-muted hover:text-fg">Tout voir <ArrowRight className="size-3" /></Link>}
         >
           {ranked.length === 0 ? (
             <EmptyState icon={<Store className="size-5" />} title="Aucun plat" description="Importez votre carte pour calculer vos marges." />

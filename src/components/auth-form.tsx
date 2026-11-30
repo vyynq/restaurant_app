@@ -13,7 +13,7 @@ export interface Field {
   hint?: string;
 }
 
-/** Formulaire d'authentification générique, branché sur une Server Action. */
+/** Generic auth form wired to a Server Action. */
 export function AuthForm({ action, fields, submit, pendingLabel, hidden }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   fields: Field[];

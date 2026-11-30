@@ -8,17 +8,17 @@ import { cn } from "@/lib/format";
 const ITEMS = [
   { href: "/", label: "Vue d'ensemble", icon: LayoutGrid },
   { href: "/documents", label: "Documents", icon: FileText },
-  { href: "/carte", label: "Carte et marges", icon: UtensilsCrossed },
+  { href: "/menu", label: "Carte et marges", icon: UtensilsCrossed },
 ];
 
 type Orientation = "vertical" | "horizontal";
 
-/** Navigation avec l'élément actif mis en évidence (lit l'URL : à placer dans un Suspense). */
+/** Navigation with the active item highlighted (reads the URL: must be inside a Suspense). */
 export function NavLinks({ orientation = "vertical" }: { orientation?: Orientation }) {
   return <NavList orientation={orientation} pathname={usePathname()} />;
 }
 
-/** Même navigation sans lecture de l'URL : repli affiché pendant le rendu. */
+/** Same navigation without reading the URL: fallback shown while rendering. */
 export function NavList({ orientation = "vertical", pathname = null }: { orientation?: Orientation; pathname?: string | null }) {
   const isActive = (href: string) =>
     pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));

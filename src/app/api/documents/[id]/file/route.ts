@@ -4,7 +4,8 @@ import { storeFromEnv } from "@/server/storage";
 
 const PREVIEWABLE = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 
-/** Renvoie l'original, tel que reçu. Le RLS garantit qu'on ne lit que ses propres documents. */
+/** Returns the original file, as received. RLS guarantees one only reads one's own documents.
+ * Response texts are user-facing (opened in the browser), hence in French. */
 export async function GET(request: Request, ctx: RouteContext<"/api/documents/[id]/file">) {
   const restaurantId = await getCurrentRestaurantId();
   if (!restaurantId) return new Response("Non autorisé", { status: 401 });
@@ -29,7 +30,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/documents/[i
       "Content-Type": PREVIEWABLE.has(doc.mimeType) ? doc.mimeType : "application/octet-stream",
       "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`,
       "X-Content-Type-Options": "nosniff",
-      // Un document reçu d'un tiers n'exécute aucun script dans notre origine.
+      // A document received from a third party never runs scripts in our origin.
       "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
       "Cache-Control": "private, max-age=3600",
     },

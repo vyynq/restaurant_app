@@ -1,4 +1,5 @@
-// Conversion des unités de cuisine vers les unités de base du catalogue (kg, l, pièce).
+// Converts kitchen units to the catalog base units (kg, l, piece).
+// Error messages are user-facing, hence in French.
 
 export type BaseUnit = "kg" | "l" | "piece";
 
@@ -27,7 +28,7 @@ function normalize(unit: string): string {
 
 export class UnitError extends Error {}
 
-/** Convertit une quantité dans l'unité de base attendue. Lève UnitError si c'est impossible. */
+/** Converts a quantity to the expected base unit. Throws UnitError when that is impossible. */
 export function toBase(qty: number, unit: string, expected: BaseUnit): number {
   const entry = FACTORS[normalize(unit)];
   if (!entry) throw new UnitError(`Unité inconnue : "${unit}"`);

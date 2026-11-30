@@ -18,7 +18,7 @@ function summary(r: Result) {
   return parts.join(" · ");
 }
 
-/** Bouton + zone de dépôt : on peut cliquer ou glisser des fichiers n'importe où dans la zone. */
+/** Button + drop zone: click, or drop files anywhere in the zone. */
 export function UploadZone() {
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
