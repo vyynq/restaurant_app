@@ -1,16 +1,29 @@
-// Restaurant de démonstration pour développer le tableau de bord.
-// Passe par withTenant comme l'application : le seed est lui aussi soumis au RLS.
-import { randomUUID } from "node:crypto";
+// Compte et restaurant de démonstration.
+// Passe par Better Auth et withTenant comme l'application : le seed est lui aussi soumis au RLS.
+import { createAuth } from "../src/server/auth-config";
+import { createRestaurantForUser } from "../src/server/accounts";
 import { withTenant } from "../src/server/db/tenant";
 import { pool } from "../src/server/db/client";
-import {
-  dishes, ingredientPrices, ingredients, recipeItems, restaurants, sales,
-} from "../src/server/db/schema";
+import { dishes, ingredientPrices, ingredients, recipeItems, sales } from "../src/server/db/schema";
+
+export const DEMO_EMAIL = process.env.DEMO_EMAIL ?? "demo@copilote.local";
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? "demo-copilote-2026";
 
 async function main() {
-  const restaurantId = randomUUID();
+  let userId: string;
+  try {
+    const res = await createAuth().api.signUpEmail({
+      body: { name: "Camille Démo", email: DEMO_EMAIL, password: DEMO_PASSWORD },
+    });
+    userId = res.user.id;
+  } catch {
+    console.log(`Le compte ${DEMO_EMAIL} existe déjà : rien à faire.`);
+    await pool.end();
+    return;
+  }
+  const restaurantId = await createRestaurantForUser(userId, "Le Bistrot de démo");
+
   await withTenant(restaurantId, async (tx) => {
-    await tx.insert(restaurants).values({ id: restaurantId, name: "Le Bistrot de démo" });
 
     const ing = await tx.insert(ingredients).values([
       { restaurantId, name: "Bœuf haché 15 %", baseUnit: "kg" },
@@ -65,7 +78,7 @@ async function main() {
       { restaurantId, dishId: dish["Crème brûlée"], periodStart: "2026-11-01", periodEnd: "2026-11-28", qty: 265 },
     ]);
   });
-  console.log(`Restaurant de démo créé : ${restaurantId}`);
+  console.log(`Compte de démo créé.\n  E-mail : ${DEMO_EMAIL}\n  Mot de passe : ${DEMO_PASSWORD}`);
   await pool.end();
 }
 

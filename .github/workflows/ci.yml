@@ -26,6 +26,8 @@ jobs:
       DATABASE_URL: postgres://owner:owner@localhost:5432/copilote
       APP_DB_PASSWORD: ci-password
       APP_DATABASE_URL: postgres://app_user:ci-password@localhost:5432/copilote
+      BETTER_AUTH_SECRET: ci-secret-not-used-outside-of-tests-0123456789
+      BETTER_AUTH_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

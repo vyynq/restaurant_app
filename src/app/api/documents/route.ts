@@ -7,7 +7,7 @@ const MAX_FILES = 20;
 
 /** Import de documents depuis l'application (glisser-déposer ou sélecteur de fichiers). */
 export async function POST(request: Request) {
-  const restaurantId = getCurrentRestaurantId();
+  const restaurantId = await getCurrentRestaurantId();
   if (!restaurantId) return Response.json({ error: "Aucun restaurant" }, { status: 401 });
 
   let form: FormData;

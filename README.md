@@ -13,7 +13,7 @@ cp .env.example .env          # puis choisir un APP_DB_PASSWORD
 npm install
 npm run db:up                 # PostgreSQL en local (attend qu'il soit prêt)
 npm run db:migrate            # schéma, RLS, rôle app_user, file pg-boss
-npm run db:seed               # restaurant de démo : copier l'id affiché dans DEMO_RESTAURANT_ID
+npm run db:seed               # compte de démo : demo@copilote.local / demo-copilote-2026
 npm run dev                   # http://localhost:3000
 npm run worker                # dans un second terminal
 ```
@@ -38,6 +38,15 @@ Next.js (pages + API) ──► PostgreSQL (données + file de jobs pg-boss)
   jobs vit dans Postgres via pg-boss, pas de Redis à héberger.
 - L'API ne fait qu'enregistrer la facture et poser un job ; l'appel au modèle se fait dans le
   worker, hors transaction.
+
+## Authentification
+
+Better Auth (e-mail et mot de passe, haché en scrypt), sessions de 30 jours en cookie `httpOnly`.
+Les tables `auth_*` sont créées par `migrations/0003_auth.sql`. Chaque compte est rattaché à son
+restaurant (`memberships`, rôle patron ou chef) ; `getCurrentContext()` est le seul point qui
+transforme une session en restaurant. `src/proxy.ts` redirige vers `/connexion` sans cookie, mais la
+vérification réelle est faite côté serveur sur chaque page et chaque route d'API.
+Limitation de débit : 5 tentatives de connexion et 3 inscriptions par minute.
 
 ## Sécurité multi-tenant
 
@@ -101,7 +110,7 @@ produit dans [`docs/principes.md`](docs/principes.md).
    - [x] Stockage immuable et dédupliqué des documents
    - [x] Réception des factures par e-mail signée
    - [x] Détection des hausses de prix (domaine)
-   - [ ] Authentification (Better Auth) et upload depuis l'app
+   - [x] Authentification (Better Auth) et upload depuis l'app
    - [ ] Extracteur IA réel, choisi par banc d'essai sur de vraies factures
    - [ ] Rapprochement des lignes avec les ingrédients, enregistrement des prix, alertes par e-mail
 2. **Comparateur de fournisseurs** : rapprochement des produits entre fournisseurs

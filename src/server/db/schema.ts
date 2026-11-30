@@ -13,11 +13,11 @@ export const alertKind = pgEnum("alert_kind", ["price_up", "margin_low"]);
 export const documentKind = pgEnum("document_kind", ["invoice", "delivery_note", "contract", "menu", "pos_report", "other"]);
 export const documentSource = pgEnum("document_source", ["upload", "email", "einvoice"]);
 
-export const users = pgTable("users", {
+// Comptes gérés par Better Auth (migration 0003) : seules les colonnes utiles aux requêtes.
+export const authUser = pgTable("auth_user", {
   id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  name: text("name"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const restaurants = pgTable("restaurants", {
@@ -30,7 +30,7 @@ export const restaurants = pgTable("restaurants", {
 });
 
 export const memberships = pgTable("memberships", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => authUser.id, { onDelete: "cascade" }),
   restaurantId: uuid("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
   role: memberRole("role").notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.restaurantId] })]);

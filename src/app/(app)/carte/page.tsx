@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { AlertTriangle, Store } from "lucide-react";
 import { Card, EmptyState, PageHeader, Skeleton, Table, Td, Th } from "@/components/ui";
 import { MENU_CLASS, MenuClassBadge } from "@/components/labels";
-import { getCurrentRestaurantId } from "@/server/current-restaurant";
+import { requireContext } from "@/server/current-restaurant";
 import { getDishMargins } from "@/server/margins";
 import { cn, eur, pct } from "@/lib/format";
 import type { MenuClass } from "@/domain/costing";
@@ -27,10 +27,7 @@ export default function MenuPage() {
 
 async function MenuTable() {
   await connection();
-  const restaurantId = getCurrentRestaurantId();
-  if (!restaurantId) {
-    return <Card><EmptyState icon={<Store className="size-5" />} title="Aucun restaurant configuré" description="Renseignez DEMO_RESTAURANT_ID dans .env." /></Card>;
-  }
+  const { restaurantId } = await requireContext();
   const { threshold, rows } = await getDishMargins(restaurantId);
 
   return (

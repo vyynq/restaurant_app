@@ -1,6 +1,7 @@
 // Simule le relais e-mail : envoie une facture signée à l'app qui tourne en local.
 // Usage : npm run test:email [chemin/vers/facture.pdf]
 // Sans fichier, un faux PDF unique est généré (donc jamais considéré comme doublon).
+// La facture est envoyée au restaurant du compte de démo (DEMO_EMAIL).
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -14,7 +15,7 @@ const need = (k: string) => {
 };
 
 async function main() {
-  const restaurantId = need("DEMO_RESTAURANT_ID");
+  const demoEmail = process.env.DEMO_EMAIL ?? "demo@copilote.local";
   const secret = need("INBOUND_EMAIL_SECRET");
   const domain = need("INBOUND_EMAIL_DOMAIN");
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
@@ -22,9 +23,15 @@ async function main() {
   // Lecture du jeton avec le rôle propriétaire (outil de développement uniquement).
   const db = new Client({ connectionString: need("DATABASE_URL") });
   await db.connect();
-  const { rows } = await db.query("SELECT inbox_token FROM restaurants WHERE id = $1", [restaurantId]);
+  const { rows } = await db.query(
+    `SELECT r.inbox_token FROM restaurants r
+       JOIN memberships m ON m.restaurant_id = r.id
+       JOIN auth_user u ON u.id = m.user_id
+      WHERE u.email = $1 LIMIT 1`,
+    [demoEmail],
+  );
   await db.end();
-  if (!rows[0]) throw new Error("Restaurant introuvable : relancez npm run db:seed et mettez à jour DEMO_RESTAURANT_ID");
+  if (!rows[0]) throw new Error(`Aucun restaurant pour ${demoEmail} : lancez npm run db:seed`);
   const to = `${rows[0].inbox_token}@${domain}`;
 
   const file = process.argv[2];

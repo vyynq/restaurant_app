@@ -6,7 +6,7 @@ const PREVIEWABLE = new Set(["application/pdf", "image/jpeg", "image/png", "imag
 
 /** Renvoie l'original, tel que reçu. Le RLS garantit qu'on ne lit que ses propres documents. */
 export async function GET(request: Request, ctx: RouteContext<"/api/documents/[id]/file">) {
-  const restaurantId = getCurrentRestaurantId();
+  const restaurantId = await getCurrentRestaurantId();
   if (!restaurantId) return new Response("Non autorisé", { status: 401 });
 
   const { id } = await ctx.params;

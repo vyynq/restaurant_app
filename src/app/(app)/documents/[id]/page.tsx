@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, ExternalLink } from "lucide-react";
 import { Badge, buttonStyles, Card, EmptyState, Skeleton, Table, Td, Th } from "@/components/ui";
 import { DOCUMENT_KIND, DOCUMENT_SOURCE, InvoiceStatusBadge } from "@/components/labels";
-import { getCurrentRestaurantId } from "@/server/current-restaurant";
+import { requireContext } from "@/server/current-restaurant";
 import { getDocument } from "@/server/queries";
 import { cn, date, dateTime, eur, fileSize, num } from "@/lib/format";
 
@@ -25,8 +25,8 @@ export default function DocumentPage({ params }: PageProps<"/documents/[id]">) {
 async function DocumentDetail({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
-  const restaurantId = getCurrentRestaurantId();
-  const data = restaurantId ? await getDocument(restaurantId, id) : null;
+  const { restaurantId } = await requireContext();
+  const data = await getDocument(restaurantId, id);
   if (!data) notFound();
   const { doc, invoice, lines } = data;
 

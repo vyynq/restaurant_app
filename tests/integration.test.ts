@@ -176,6 +176,43 @@ describe.skipIf(!enabled)("intégration base de données", async () => {
     });
   });
 
+  describe("comptes", () => {
+    it("inscrit un patron, hache le mot de passe et le rattache à son seul restaurant", async () => {
+      const { createAuth } = await import("@/server/auth-config");
+      const { createRestaurantForUser, membershipForUser } = await import("@/server/accounts");
+      const { authUser } = await import("@/server/db/schema");
+      const authApi = createAuth().api;
+      const suffix = randomUUID().slice(0, 8);
+      const password = "mot-de-passe-solide";
+
+      const alice = await authApi.signUpEmail({ body: { name: "Alice", email: `alice-${suffix}@test.local`, password } });
+      const bob = await authApi.signUpEmail({ body: { name: "Bob", email: `bob-${suffix}@test.local`, password } });
+      const ra = await createRestaurantForUser(alice.user.id, "Chez Alice");
+      const rb = await createRestaurantForUser(bob.user.id, "Chez Bob");
+
+      try {
+        expect(await membershipForUser(alice.user.id)).toEqual({ restaurantId: ra, role: "owner" });
+        expect(await membershipForUser(bob.user.id)).toEqual({ restaurantId: rb, role: "owner" });
+
+        const stored = await db.execute(sql`select password from auth_account where user_id = ${alice.user.id}`);
+        expect(stored.rows[0].password).not.toContain(password); // haché, jamais en clair
+
+        await expect(authApi.signInEmail({ body: { email: `alice-${suffix}@test.local`, password: "mauvais-mot-de-passe" } }))
+          .rejects.toThrow();
+        const ok = await authApi.signInEmail({ body: { email: `alice-${suffix}@test.local`, password } });
+        expect(ok.user.id).toBe(alice.user.id);
+
+        // Un mot de passe trop court est refusé.
+        await expect(authApi.signUpEmail({ body: { name: "Eve", email: `eve-${suffix}@test.local`, password: "court" } }))
+          .rejects.toThrow();
+      } finally {
+        await db.delete(authUser).where(eq(authUser.id, alice.user.id));
+        await db.delete(authUser).where(eq(authUser.id, bob.user.id));
+        for (const r of [ra, rb]) await withTenant(r, (tx) => tx.delete(restaurants).where(eq(restaurants.id, r)));
+      }
+    });
+  });
+
   describe("file de jobs", () => {
     it("app_user peut poser et consommer un job pg-boss", async () => {
       const boss = createBoss();

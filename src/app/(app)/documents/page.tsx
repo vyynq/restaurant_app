@@ -7,7 +7,7 @@ import { Card, EmptyState, PageHeader, Skeleton, Table, Td, Th } from "@/compone
 import { DOCUMENT_KIND, DOCUMENT_SOURCE, InvoiceStatusBadge } from "@/components/labels";
 import { CopyButton } from "@/components/copy-button";
 import { UploadZone } from "@/components/upload-zone";
-import { getCurrentRestaurantId } from "@/server/current-restaurant";
+import { requireContext } from "@/server/current-restaurant";
 import { getRestaurant, listDocuments } from "@/server/queries";
 import { dateTime, eur } from "@/lib/format";
 
@@ -37,8 +37,8 @@ export default function DocumentsPage() {
 
 async function InboxCard() {
   await connection();
-  const id = getCurrentRestaurantId();
-  const r = id ? await getRestaurant(id) : null;
+  const { restaurantId } = await requireContext();
+  const r = await getRestaurant(restaurantId);
   const domain = process.env.INBOUND_EMAIL_DOMAIN;
   if (!r || !domain) return null;
   const address = `${r.inboxToken}@${domain}`;
@@ -68,9 +68,8 @@ async function InboxCard() {
 
 async function DocumentsTable() {
   await connection();
-  const id = getCurrentRestaurantId();
-  if (!id) return null;
-  const docs = await listDocuments(id);
+  const { restaurantId } = await requireContext();
+  const docs = await listDocuments(restaurantId);
 
   return (
     <Card title={`${docs.length} document${docs.length > 1 ? "s" : ""}`} flush>

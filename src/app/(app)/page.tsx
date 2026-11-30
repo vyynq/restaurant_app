@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { ArrowRight, FileText, Store } from "lucide-react";
 import { Card, EmptyState, PageHeader, Skeleton, Stat } from "@/components/ui";
 import { InvoiceStatusBadge, MenuClassBadge } from "@/components/labels";
-import { getCurrentRestaurantId } from "@/server/current-restaurant";
+import { requireContext } from "@/server/current-restaurant";
 import { getOverview } from "@/server/queries";
 import { cn, dateTime, eur, pct } from "@/lib/format";
 
@@ -21,8 +21,7 @@ export default function OverviewPage() {
 
 async function Overview() {
   await connection();
-  const restaurantId = getCurrentRestaurantId();
-  if (!restaurantId) return <NoRestaurant />;
+  const { restaurantId } = await requireContext();
   const o = await getOverview(restaurantId);
 
   const ranked = [...o.dishes].sort((a, b) => b.marginPct - a.marginPct);
@@ -107,18 +106,6 @@ async function Overview() {
         </Card>
       </div>
     </div>
-  );
-}
-
-function NoRestaurant() {
-  return (
-    <Card>
-      <EmptyState
-        icon={<Store className="size-5" />}
-        title="Aucun restaurant configuré"
-        description="Lancez npm run db:seed, puis renseignez DEMO_RESTAURANT_ID dans le fichier .env."
-      />
-    </Card>
   );
 }
 
