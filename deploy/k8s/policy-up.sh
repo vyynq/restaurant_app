@@ -25,6 +25,11 @@ echo "✓ Kyverno ready"
 kubectl -n kyverno create secret docker-registry ghcr-pull --docker-server=ghcr.io \
   --docker-username="${GHCR_USER:?}" --docker-password="${GHCR_TOKEN:?}" \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl apply -f policies/signed-images.yaml >/dev/null
+# The admission webhook can lag a few seconds behind the rollout: retry.
+for i in $(seq 1 20); do
+  kubectl apply -f policies/signed-images.yaml >/dev/null 2>&1 && break
+  [ "$i" = 20 ] && kubectl apply -f policies/signed-images.yaml
+  sleep 5
+done
 kubectl wait --for=condition=Ready clusterpolicy/copilote-supply-chain --timeout=120s >/dev/null
 echo "✓ supply-chain policy enforced in namespace copilote"

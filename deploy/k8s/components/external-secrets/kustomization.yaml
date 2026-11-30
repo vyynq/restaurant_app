@@ -1,0 +1,7 @@
+# Secrets from OpenBao (deploy/secrets/secrets-up.sh) instead of kubectl-created Secrets.
+# Git holds only WHERE each value comes from, never a value.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - store.yaml
+  - external-secrets.yaml

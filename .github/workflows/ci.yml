@@ -185,9 +185,13 @@ jobs:
           kind create cluster --name copilote --wait 120s
           deploy/k8s/mesh-up.sh
           deploy/k8s/policy-up.sh
-      - name: Secrets and registry access (OpenBao in production)
+      - name: Secrets store (OpenBao + External Secrets), registry access
+        env:
+          BAO_INIT_FILE: ${{ runner.temp }}/openbao-init.json
+          REVOKE_ROOT: "1"
         run: |
-          deploy/k8s/make-secrets.sh
+          deploy/secrets/secrets-up.sh
+          kubectl apply -f deploy/k8s/base/namespace.yaml
           kubectl -n copilote create secret docker-registry ghcr-pull --docker-server=ghcr.io \
             --docker-username="$GHCR_USER" --docker-password="$GHCR_TOKEN"
       - name: Argo CD deploys this commit from Git
@@ -195,6 +199,15 @@ jobs:
           REVISION: ${{ github.sha }}
           IMAGE_TAG: ${{ github.sha }}
         run: deploy/argocd/argocd-up.sh && deploy/argocd/wait-synced.sh
+      - name: Secrets came from OpenBao, and every read is audited
+        run: |
+          for s in postgres-owner migrate-secrets app-secrets worker-secrets; do
+            owner=$(kubectl -n copilote get secret "$s" -o jsonpath='{.metadata.ownerReferences[0].kind}')
+            [ "$owner" = ExternalSecret ] && echo "✓ $s synced by External Secrets" || { echo "✗ $s not from OpenBao"; exit 1; }
+          done
+          reads=$(kubectl -n openbao exec openbao-0 -- grep -c 'secret/data/copilote' /openbao/audit/audit.log)
+          echo "✓ OpenBao audit log: $reads entries for secret/copilote"
+          [ "$reads" -gt 0 ]
       - name: Every running image is ours, pinned by digest
         run: |
           images=$(kubectl -n copilote get pods -o jsonpath='{range .items[*]}{range .spec.initContainers[*]}{.image}{"\n"}{end}{range .spec.containers[*]}{.image}{"\n"}{end}{end}' | sort -u)
