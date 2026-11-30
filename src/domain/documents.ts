@@ -15,7 +15,7 @@ export const ACCEPTED_MIME_TYPES = new Set([
 /** Below this size, an image attached to an email is almost always a signature logo. */
 const SIGNATURE_IMAGE_MAX_BYTES = 20 * 1024;
 
-export type RejectReason = "unsupported_type" | "too_large" | "empty" | "signature_image";
+export type RejectReason = "unsupported_type" | "too_large" | "empty" | "signature_image" | "malware";
 
 export function checkDocument(mimeType: string, size: number, opts: { fromEmail?: boolean } = {}): RejectReason | null {
   const type = mimeType.toLowerCase().split(";")[0].trim();

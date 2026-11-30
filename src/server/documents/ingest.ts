@@ -1,5 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { checkDocument, type RejectReason } from "@/domain/documents";
+import { inspectPdf } from "@/domain/pdf-inspect";
+import type { GuardResult } from "@/domain/invoice-guard";
+import type { Scanner } from "@/server/scan/clamav";
 import { fileSha256 } from "@/domain/invoice";
 import { withTenant } from "@/server/db/tenant";
 import { documents, invoices } from "@/server/db/schema";
@@ -23,6 +26,7 @@ export interface IngestInput {
 export interface IngestDeps {
   store: ObjectStore;
   enqueueExtraction: (job: ExtractInvoiceJob) => Promise<void>;
+  scan?: Scanner | null; // antivirus (ClamAV) when configured
 }
 
 export type IngestResult =
@@ -38,6 +42,20 @@ export type IngestResult =
 export async function ingestDocument(input: IngestInput, deps: IngestDeps): Promise<IngestResult> {
   const reason = checkDocument(input.mimeType, input.data.length, { fromEmail: input.source === "email" });
   if (reason) return { status: "rejected", reason };
+
+  // Antivirus before anything is stored (threat T6). An infected file is refused outright.
+  if (deps.scan) {
+    const result = await deps.scan(input.data);
+    if (!result.clean) {
+      console.warn(`[intake] malware refused for restaurant ${input.restaurantId}: ${result.signature}`);
+      return { status: "rejected", reason: "malware" };
+    }
+  }
+  // Weaponized PDFs (scripts, launch actions, attachments) are kept as evidence but never read.
+  const inspection = inspectPdf(input.data);
+  const quarantine: GuardResult | null = inspection.dangerous
+    ? { verdict: "quarantine", findings: [{ code: "dangerous_pdf", severity: "quarantine", detail: inspection.risks.join(", ") }] }
+    : null;
 
   const sha256 = fileSha256(input.data);
   const findExisting = () =>
@@ -73,7 +91,11 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
     let invoiceId: string | null = null;
     if (input.kind === "invoice") {
       const [inv] = await tx.insert(invoices)
-        .values({ restaurantId: input.restaurantId, documentId: doc.id })
+        .values({
+          restaurantId: input.restaurantId,
+          documentId: doc.id,
+          ...(quarantine ? { status: "quarantined" as const, guard: quarantine } : {}),
+        })
         .returning({ id: invoices.id });
       invoiceId = inv.id;
     }
@@ -86,7 +108,7 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
   }
 
   // After COMMIT: the worker is guaranteed to find the invoice.
-  if (created.invoiceId) {
+  if (created.invoiceId && !quarantine) {
     await deps.enqueueExtraction({ restaurantId: input.restaurantId, invoiceId: created.invoiceId });
   }
   return { status: "stored", ...created };

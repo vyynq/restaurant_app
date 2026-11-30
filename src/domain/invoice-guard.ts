@@ -14,7 +14,8 @@ import type { ExtractedInvoice } from "./invoice";
 
 export type GuardCode =
   | "injection_text" | "zero_prices" | "zero_price" | "price_out_of_range" | "qty_out_of_range"
-  | "total_mismatch" | "price_jump" | "price_collapse" | "too_many_lines" | "duplicate_lines";
+  | "total_mismatch" | "price_jump" | "price_collapse" | "too_many_lines" | "duplicate_lines"
+  | "dangerous_pdf"; // set at intake by the PDF inspection, before any extraction
 
 export interface GuardFinding {
   code: GuardCode;

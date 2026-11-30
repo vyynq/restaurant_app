@@ -10,6 +10,8 @@ import { readDocumentContent } from "@/server/documents/content";
 export interface ExtractDeps {
   extractor: InvoiceExtractor;
   store: ObjectStore;
+  /** Renders a PDF to page images (content disarm). Null: pages are not produced. */
+  disarm?: ((pdf: Buffer) => Promise<Buffer[]>) | null;
 }
 
 /**
@@ -38,7 +40,11 @@ export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoice
 
   try {
     const data = await readDocumentContent(restaurantId, source, deps.store);
-    const extracted = ExtractedInvoice.parse(await deps.extractor.extract(data, source.mimeType));
+    // The model only ever sees disarmed page images of a PDF (threats T6, T7).
+    const pages = source.mimeType === "application/pdf"
+      ? (deps.disarm ? await deps.disarm(data) : [])
+      : [data];
+    const extracted = ExtractedInvoice.parse(await deps.extractor.extract({ original: data, mimeType: source.mimeType, pages }));
 
     const guard = guardInvoice(extracted, await priceHistory(restaurantId, invoiceId));
 

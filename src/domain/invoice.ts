@@ -18,10 +18,20 @@ export const ExtractedInvoice = z.object({
 });
 export type ExtractedInvoice = z.infer<typeof ExtractedInvoice>;
 
+/**
+ * What an extractor receives. Models must read `pages` (disarmed PNG renderings: only what a
+ * person can see). `original` is kept for non-model parsers (e.g. structured e-invoices).
+ */
+export interface ExtractionInput {
+  original: Buffer;
+  mimeType: string;
+  pages: Buffer[];
+}
+
 /** Every implementation (Gemini, another model, a per-supplier parser) honors this contract. */
 export interface InvoiceExtractor {
   readonly name: string;
-  extract(file: Buffer, mimeType: string): Promise<ExtractedInvoice>;
+  extract(input: ExtractionInput): Promise<ExtractedInvoice>;
 }
 
 /** File fingerprint: ensures the same invoice is never processed (or paid for) twice. */

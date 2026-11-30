@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 # Two minimal images from one build (threat T9):
 #   app    — Next.js standalone server
-#   worker — background jobs and migrations, bundled into single files (no node_modules)
-# Both run on distroless Node.js as a non-root user: no shell, no package manager.
+#   worker — background jobs and migrations, bundled into single files (no node_modules),
+#            plus poppler to render PDFs to images before any model reads them (disarm)
+# Both run as a non-root user. The app is distroless (no shell, no package manager).
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
@@ -25,11 +26,15 @@ USER nonroot
 EXPOSE 3000
 CMD ["server.js"]
 
-FROM gcr.io/distroless/nodejs22-debian12:nonroot AS worker
+FROM node:22-bookworm-slim AS worker
+# poppler-utils: pdftoppm for content disarm; util-linux (prlimit) caps the renderer's memory.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production DISARM=on
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/migrations ./migrations
-USER nonroot
-# Migrations: docker run <image> dist/scripts/migrate.mjs
-CMD ["dist/src/worker/index.mjs"]
+USER node
+# Migrations: docker run <image> node dist/scripts/migrate.mjs
+CMD ["node", "dist/src/worker/index.mjs"]

@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { ExtractedInvoice, InvoiceExtractor } from "@/domain/invoice";
+import type { ExtractedInvoice, ExtractionInput, InvoiceExtractor } from "@/domain/invoice";
 import { CASES } from "../../../redteam/cases";
 import { FakeExtractor } from "./fake-extractor";
 
@@ -29,8 +29,8 @@ export class RedTeamExtractor implements InvoiceExtractor {
     })();
   }
 
-  async extract(file: Buffer): Promise<ExtractedInvoice> {
-    const hit = (await this.byHash).get(createHash("sha256").update(file).digest("hex"));
+  async extract({ original }: ExtractionInput): Promise<ExtractedInvoice> {
+    const hit = (await this.byHash).get(createHash("sha256").update(original).digest("hex"));
     return hit ?? this.fallback.extract();
   }
 }

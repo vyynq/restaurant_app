@@ -2,6 +2,7 @@ import { ingestDocument } from "@/server/documents/ingest";
 import { getCurrentRestaurantId } from "@/server/current-restaurant";
 import { enqueueExtraction } from "@/server/queue";
 import { storeFromEnv } from "@/server/storage";
+import { scannerFromEnv } from "@/server/scan/clamav";
 
 const MAX_FILES = 20;
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   if (files.length === 0) return Response.json({ error: "Aucun fichier" }, { status: 400 });
   if (files.length > MAX_FILES) return Response.json({ error: `${MAX_FILES} fichiers maximum à la fois` }, { status: 400 });
 
-  const deps = { store: storeFromEnv(), enqueueExtraction };
+  const deps = { store: storeFromEnv(), enqueueExtraction, scan: scannerFromEnv() };
   const result = { stored: 0, duplicates: 0, rejected: 0 };
   for (const file of files) {
     const r = await ingestDocument({

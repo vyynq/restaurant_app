@@ -18,5 +18,13 @@ services:
       interval: 2s
       retries: 30
 
+  # Optional antivirus for uploads and emails: docker compose --profile security up -d
+  # then set CLAMAV_HOST=localhost in .env. The first start downloads signatures (a few minutes).
+  clamav:
+    image: clamav/clamav:stable
+    profiles: [security]
+    ports:
+      - "127.0.0.1:3310:3310"
+
 volumes:
   pgdata:

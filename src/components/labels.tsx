@@ -22,6 +22,7 @@ export const GUARD_FINDING: Record<string, string> = {
   price_collapse: "Prix effondré par rapport à la dernière facture",
   too_many_lines: "Nombre de lignes inhabituel",
   duplicate_lines: "La même ligne apparaît plusieurs fois",
+  dangerous_pdf: "Le PDF contient du code ou des fichiers cachés : il n'a pas été lu",
 };
 
 export function InvoiceStatusBadge({ status }: { status: string | null }) {

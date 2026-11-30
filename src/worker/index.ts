@@ -5,6 +5,7 @@ import { FakeExtractor } from "@/server/extraction/fake-extractor";
 import { RedTeamExtractor } from "@/server/extraction/redteam-extractor";
 import { pool } from "@/server/db/client";
 import { storeFromEnv } from "@/server/storage";
+import { disarmFromEnv } from "@/server/extraction/disarm";
 
 async function main() {
   const boss = createBoss();
@@ -16,6 +17,7 @@ async function main() {
     // fooled model on the red-team corpus (development demos of the guard).
     extractor: process.env.EXTRACTOR === "redteam" ? new RedTeamExtractor() : new FakeExtractor(),
     store: storeFromEnv(),
+    disarm: await disarmFromEnv(),
   };
 
   await boss.work<ExtractInvoiceJob>(QUEUES.extractInvoice, async ([job]) => {

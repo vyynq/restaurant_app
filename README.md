@@ -111,6 +111,15 @@ history, so a ×10 poisoned invoice made the next legitimate one look manipulate
 now only uses trusted invoices. `EXTRACTOR=redteam npm run worker` simulates a fooled model on
 the corpus to see the quarantine screen.
 
+## Document sandbox
+
+Three layers before a model reads anything (threat T6): **ClamAV** scans every file at intake
+(`CLAMAV_HOST`, `docker compose --profile security up -d`); a **static PDF inspection** quarantines
+PDFs carrying scripts, launch actions or attachments, without ever parsing them; **content disarm**
+renders each page to an image in a constrained child process (no environment, timeout, page and
+memory limits), so the model only sees what a person would see: white text, off-page text and
+metadata are gone.
+
 ## Invoice intake by email
 
 Each restaurant has an address `<inbox_token>@INBOUND_EMAIL_DOMAIN`. An email relay

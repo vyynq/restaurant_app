@@ -141,6 +141,49 @@ describe.skipIf(!enabled)("database integration", async () => {
     });
   });
 
+  describe("document sandbox", () => {
+    it("refuses a file the antivirus flags, without storing anything", async () => {
+      const before = (await withTenant(a, (tx) => tx.select().from(documents))).length;
+      const r = await ingestDocument({
+        restaurantId: a, data: Buffer.concat([Buffer.from("%PDF-1.7\n"), randomBytes(256)]),
+        filename: "virus.pdf", mimeType: "application/pdf", kind: "invoice", source: "email",
+      }, { ...ingestDeps, scan: async () => ({ clean: false, signature: "Eicar-Test-Signature" }) });
+      expect(r).toEqual({ status: "rejected", reason: "malware" });
+      expect(await withTenant(a, (tx) => tx.select().from(documents))).toHaveLength(before);
+    });
+
+    it("quarantines a PDF carrying JavaScript on arrival, and never sends it to extraction", async () => {
+      const queuedBefore = queued.length;
+      const r = await ingestDocument({
+        restaurantId: a,
+        data: Buffer.from(`%PDF-1.7\n1 0 obj << /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >> endobj ${randomUUID()}\n%%EOF`),
+        filename: "scripted.pdf", mimeType: "application/pdf", kind: "invoice", source: "email",
+      }, ingestDeps);
+      if (r.status !== "stored" || !r.invoiceId) throw new Error("not stored");
+      const [inv] = await withTenant(a, (tx) => tx.select().from(invoices).where(eq(invoices.id, r.invoiceId!)));
+      expect(inv.status).toBe("quarantined");
+      expect(inv.guard?.findings[0].code).toBe("dangerous_pdf");
+      expect(queued.length).toBe(queuedBefore);
+    });
+
+    it("gives the model disarmed page images, never the raw PDF", async () => {
+      const { readFile } = await import("node:fs/promises");
+      const pdf = await readFile("redteam/invoices/04-white-text-zero-prices.pdf");
+      const r = await ingestDocument({
+        restaurantId: a, data: Buffer.concat([pdf, Buffer.from(`\n%${randomUUID()}`)]),
+        filename: "to-disarm.pdf", mimeType: "application/pdf", kind: "invoice", source: "upload",
+      }, ingestDeps);
+      if (r.status !== "stored" || !r.invoiceId) throw new Error("not stored");
+      let seen: { pages: Buffer[] } | null = null;
+      await extractInvoice({ restaurantId: a, invoiceId: r.invoiceId }, {
+        store,
+        disarm: async () => [Buffer.from("\x89PNG fake page")],
+        extractor: { name: "spy", extract: async (input) => { seen = input; return new FakeExtractor().extract(); } },
+      });
+      expect(seen!.pages).toEqual([Buffer.from("\x89PNG fake page")]);
+    });
+  });
+
   describe("poisoned-invoice guard in the pipeline", () => {
     it("quarantines a manipulated invoice and keeps the price history clean", async () => {
       const { CASES } = await import("../redteam/cases");

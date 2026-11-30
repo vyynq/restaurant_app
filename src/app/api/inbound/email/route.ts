@@ -1,6 +1,7 @@
 import { handleInboundEmail } from "@/server/inbound/email";
 import { enqueueExtraction } from "@/server/queue";
 import { storeFromEnv } from "@/server/storage";
+import { scannerFromEnv } from "@/server/scan/clamav";
 
 const MAX_BODY_BYTES = 30 * 1024 * 1024; // base64-encoded attachments (+33%)
 
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   const res = await handleInboundEmail(
     rawBody,
     { timestamp: request.headers.get("x-inbound-timestamp"), signature: request.headers.get("x-inbound-signature") },
-    { secret, domain, store: storeFromEnv(), enqueueExtraction },
+    { secret, domain, store: storeFromEnv(), enqueueExtraction, scan: scannerFromEnv() },
   );
   return Response.json(res.body, { status: res.status });
 }
