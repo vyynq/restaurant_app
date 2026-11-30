@@ -1,0 +1,51 @@
+# The PDF renderer: the component an attacker is most likely to compromise. It gets nothing:
+# no secret, no env from the config map, no service account token, no egress (see
+# networkpolicies.yaml), a read-only filesystem and tight memory/pid limits.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox
+  labels: { app.kubernetes.io/name: sandbox }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: sandbox } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: sandbox, app.kubernetes.io/part-of: copilote }
+    spec:
+      serviceAccountName: sandbox
+      enableServiceLinks: false # no injected env vars describing other services
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # "node" in the Debian slim image
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: sandbox
+          image: copilote/sandbox
+          ports: [{ name: http, containerPort: 8081 }]
+          env:
+            - { name: SANDBOX_CONCURRENCY, value: "2" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 768Mi, ephemeral-storage: 300Mi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: { medium: Memory, sizeLimit: 256Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox
+  labels: { app.kubernetes.io/name: sandbox }
+spec:
+  selector: { app.kubernetes.io/name: sandbox }
+  ports: [{ name: http, port: 8081, targetPort: http }]

@@ -1,0 +1,32 @@
+# Schema migrations, run with the owner role before a rollout (Argo CD: PreSync hook).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: migrate, app.kubernetes.io/part-of: copilote }
+    spec:
+      serviceAccountName: migrate
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: copilote/worker
+          args: ["dist/scripts/migrate.mjs"]
+          envFrom:
+            - secretRef: { name: migrate-secrets } # DATABASE_URL (owner), APP_DB_PASSWORD, DETECTOR_DB_PASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }

@@ -1,0 +1,18 @@
+# Local cluster (k3d on a laptop, kind in CI): images built locally, in-cluster PostgreSQL.
+# Secrets are NOT in this repository: deploy/k8s/dev-up.sh generates random ones.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: copilote
+resources:
+  - ../../base
+  - postgres.yaml
+images:
+  - { name: copilote/app, newName: copilote/app, newTag: dev }
+  - { name: copilote/worker, newName: copilote/worker, newTag: dev }
+  - { name: copilote/sandbox, newName: copilote/sandbox, newTag: dev }
+  - { name: copilote/extraction, newName: copilote/extraction, newTag: dev }
+configMapGenerator:
+  - name: copilote-config
+    behavior: merge
+    literals:
+      - BETTER_AUTH_URL=http://localhost:8080

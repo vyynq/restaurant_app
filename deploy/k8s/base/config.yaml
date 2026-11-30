@@ -1,0 +1,20 @@
+# Non-secret settings shared by app and worker. Secrets live in one Secret per component.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: copilote-config
+data:
+  NODE_ENV: production
+  STORAGE_DRIVER: local
+  LOCAL_STORAGE_DIR: /data/documents
+  INBOUND_EMAIL_DOMAIN: factures.localhost
+---
+# Encrypted documents. Single-node clusters (k3d, kind, one Oracle VM) share it between app
+# and worker; a multi-node production uses S3-compatible storage instead (STORAGE_DRIVER=s3).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: documents
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 2Gi } }

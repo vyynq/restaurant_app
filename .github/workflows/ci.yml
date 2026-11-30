@@ -77,6 +77,53 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  cluster:
+    name: Kubernetes end to end (kind)
+    needs: [check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tools (kind and kubectl ship with the runner image)
+        run: kind version && kubectl version --client
+      - name: Cluster, images, random secrets, deploy
+        run: CLUSTER=kind deploy/k8s/dev-up.sh
+      - name: Isolation from inside the cluster (NetworkPolicies, Pod Security, secrets)
+        run: deploy/k8s/test-isolation.sh
+      - name: Port-forward the app and the database
+        run: |
+          kubectl -n copilote port-forward svc/app 8080:80 > /tmp/pf-app.log 2>&1 &
+          kubectl -n copilote port-forward svc/postgres 15432:5432 > /tmp/pf-pg.log 2>&1 &
+          secret() { kubectl -n copilote get secret "$1" -o "jsonpath={.data.$2}" | base64 -d; }
+          APP_PW=$(secret migrate-secrets APP_DB_PASSWORD); DET_PW=$(secret migrate-secrets DETECTOR_DB_PASSWORD)
+          {
+            echo "APP_DATABASE_URL=postgres://app_user:$APP_PW@localhost:15432/copilote"
+            echo "DETECTOR_DATABASE_URL=postgres://security_detector:$DET_PW@localhost:15432/copilote"
+            echo "MASTER_KEY=$(secret app-secrets MASTER_KEY)"
+            echo "BETTER_AUTH_SECRET=$(secret app-secrets BETTER_AUTH_SECRET)"
+            echo "BETTER_AUTH_URL=http://localhost:8080"
+            echo "FUZZ_BASE_URL=http://localhost:8080"
+          } >> "$GITHUB_ENV"
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/api/health && break; sleep 1; done
+      - name: An invoice crosses app → worker → sandbox → extraction
+        run: npx tsx scripts/e2e-invoice.ts
+      - name: Purple-team exercise against the cluster
+        run: npm run purple-team
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n copilote get pods,jobs,netpol -o wide || true
+          kubectl -n copilote describe pods | tail -80 || true
+          for d in app worker sandbox extraction; do echo "--- $d"; kubectl -n copilote logs deploy/$d --tail=40 || true; done
+          kubectl -n copilote logs job/migrate --tail=40 || true
+
   image:
     name: Image (${{ matrix.target }})
     needs: [check, secrets]

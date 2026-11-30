@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: copilote
+labels:
+  - pairs: { app.kubernetes.io/part-of: copilote }
+resources:
+  - namespace.yaml
+  - serviceaccounts.yaml
+  - config.yaml
+  - networkpolicies.yaml
+  - migrate.yaml
+  - app.yaml
+  - worker.yaml
+  - sandbox.yaml
+  - extraction.yaml

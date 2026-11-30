@@ -47,7 +47,7 @@ input or a third-party key run as separate services, each in its own trust zone.
 
 | Component | Holds | Never holds |
 |---|---|---|
-| app | session secret, DB access (app_user) | AI key, PDF parser |
+| app | session secret, master key (encrypts uploads), DB access (app_user) | AI key, PDF parser |
 | worker | master key, DB access | PDF parser, AI key |
 | sandbox | nothing | any secret, any network route out |
 | extraction | AI provider key | DB access, tenant keys, original files |

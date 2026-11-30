@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  labels: { app.kubernetes.io/name: app }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: app } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: app, app.kubernetes.io/part-of: copilote }
+    spec:
+      serviceAccountName: app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          image: copilote/app
+          ports: [{ name: http, containerPort: 3000 }]
+          envFrom:
+            - configMapRef: { name: copilote-config }
+            - secretRef: { name: app-secrets } # APP_DATABASE_URL, BETTER_AUTH_SECRET, MASTER_KEY, INBOUND_EMAIL_SECRET
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: next-cache, mountPath: /app/.next/cache }
+            - { name: tmp, mountPath: /tmp }
+            - { name: documents, mountPath: /data/documents }
+      volumes:
+        - { name: next-cache, emptyDir: { sizeLimit: 256Mi } }
+        - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
+        - { name: documents, persistentVolumeClaim: { claimName: documents } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  labels: { app.kubernetes.io/name: app }
+spec:
+  selector: { app.kubernetes.io/name: app }
+  ports: [{ name: http, port: 80, targetPort: http }]
