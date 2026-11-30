@@ -22,6 +22,14 @@ spec:
     syncOptions:
       - ServerSideApply=true
       - PruneLast=true
+      - RespectIgnoreDifferences=true
     retry:
       limit: 5
       backoff: { duration: 10s, factor: 2, maxDuration: 3m }
+  # The API server fills defaults into a StatefulSet's volume claim templates (status,
+  # volumeMode), which Git never contains: without this the database shows "OutOfSync"
+  # forever. Volume claim templates are immutable anyway.
+  ignoreDifferences:
+    - group: apps
+      kind: StatefulSet
+      jsonPointers: [/spec/volumeClaimTemplates]
