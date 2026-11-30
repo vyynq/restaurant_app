@@ -1,0 +1,8 @@
+# Historical gitleaks findings that are not secrets (threat T11).
+# Commit 1265321 published a development master key, a CI fallback key and a test fixture on
+# purpose. They were removed in the next commit: committed files no longer contain key material,
+# keys are generated locally (openssl rand -base64 32) or at CI runtime.
+1265321bfb76a8a383aae860527b0340bdbbd277:.env.example:generic-api-key:32
+1265321bfb76a8a383aae860527b0340bdbbd277:.github/workflows/ci.yml:generic-api-key:36
+1265321bfb76a8a383aae860527b0340bdbbd277:src/server/env.ts:generic-api-key:7
+1265321bfb76a8a383aae860527b0340bdbbd277:src/server/env.test.ts:generic-api-key:30

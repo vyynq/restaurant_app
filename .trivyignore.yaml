@@ -1,0 +1,10 @@
+# Documented risk acceptances for the image scan (threat T9).
+# Every entry states why the finding does not apply and expires: once expired, the scan fails
+# again and the decision must be revisited. Dependabot updates the base image when a fix ships.
+vulnerabilities:
+  - id: CVE-2026-31789
+    statement: >-
+      OpenSSL heap overflow affecting 32-bit systems only, in libssl3 of the distroless
+      debian12 base image (fixed in Debian 3.0.19, not yet in the distroless image).
+      Our images run on 64-bit platforms (amd64, arm64) only.
+    expired_at: 2027-01-15

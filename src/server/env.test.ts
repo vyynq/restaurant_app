@@ -25,10 +25,9 @@ describe("checkEnv", () => {
       .toContain("BETTER_AUTH_SECRET still has the placeholder value from .env.example");
   });
 
-  it("rejects a malformed master key and the public example key in production", async () => {
-    const { EXAMPLE_MASTER_KEY } = await import("./env");
-    expect(checkEnv({ ...ok, MASTER_KEY: "dG9vLXNob3J0" })).toContain("MASTER_KEY must be 32 bytes, base64-encoded (openssl rand -base64 32)");
-    expect(checkEnv({ ...ok, NODE_ENV: "production", MASTER_KEY: EXAMPLE_MASTER_KEY }))
-      .toContain("MASTER_KEY still has the public value from .env.example");
+  it("rejects a malformed master key", () => {
+    const tooShort = Buffer.from("too-short").toString("base64");
+    expect(checkEnv({ ...ok, MASTER_KEY: tooShort }))
+      .toContain("MASTER_KEY must be 32 bytes, base64-encoded (openssl rand -base64 32)");
   });
 });

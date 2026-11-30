@@ -3,9 +3,6 @@
 
 const REQUIRED = ["APP_DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "MASTER_KEY"] as const;
 
-// The dev master key published in .env.example: never acceptable in production.
-export const EXAMPLE_MASTER_KEY = "KTP+7SW1ZaSEUHvLQxjtKb7W/7k56hCa3c6pjw0jJ4w=";
-
 export function checkEnv(env: Record<string, string | undefined> = process.env): string[] {
   const problems: string[] = REQUIRED.filter((k) => !env[k]).map((k) => `${k} is missing`);
 
@@ -18,9 +15,6 @@ export function checkEnv(env: Record<string, string | undefined> = process.env):
   const masterKey = env.MASTER_KEY;
   if (masterKey && Buffer.from(masterKey, "base64").length !== 32) {
     problems.push("MASTER_KEY must be 32 bytes, base64-encoded (openssl rand -base64 32)");
-  }
-  if (masterKey && env.NODE_ENV === "production" && masterKey === EXAMPLE_MASTER_KEY) {
-    problems.push("MASTER_KEY still has the public value from .env.example");
   }
 
   const url = env.BETTER_AUTH_URL;

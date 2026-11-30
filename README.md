@@ -12,7 +12,8 @@ MVP scoping document: https://claude.ai/artifact/EKqCpd43rtUUchrbmSSsMV
 Requirements: Node.js ≥ 22.9 and Docker.
 
 ```bash
-cp .env.example .env          # then pick an APP_DB_PASSWORD and a BETTER_AUTH_SECRET
+cp .env.example .env          # then fill APP_DB_PASSWORD, BETTER_AUTH_SECRET and MASTER_KEY
+                              # (secrets: openssl rand -base64 32)
 npm install
 npm run db:up                 # local PostgreSQL (waits until it is ready)
 npm run db:migrate            # schema, RLS, app_user role, pg-boss queue
