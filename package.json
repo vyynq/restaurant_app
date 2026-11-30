@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "worker": "tsx --env-file-if-exists=.env src/worker/index.ts",
-    "db:up": "docker compose up -d",
+    "db:up": "docker compose up -d --wait",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
     "test:email": "tsx --env-file-if-exists=.env scripts/send-test-email.ts"

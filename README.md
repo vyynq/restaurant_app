@@ -11,7 +11,7 @@ Prérequis : Node.js ≥ 22.9 et Docker.
 ```bash
 cp .env.example .env          # puis choisir un APP_DB_PASSWORD
 npm install
-npm run db:up                 # PostgreSQL + MinIO en local
+npm run db:up                 # PostgreSQL en local (attend qu'il soit prêt)
 npm run db:migrate            # schéma, RLS, rôle app_user, file pg-boss
 npm run db:seed               # restaurant de démo : copier l'id affiché dans DEMO_RESTAURANT_ID
 npm run dev                   # http://localhost:3000
@@ -58,7 +58,8 @@ Les tests de `tests/integration.test.ts` vérifient ces garanties sur un vrai Po
 Tous les documents passent par `ingestDocument()` (`src/server/documents/ingest.ts`) :
 contrôle du type et de la taille, empreinte SHA-256, déduplication, stockage immuable
 (`restaurants/<id>/<sha256>`), enregistrement, puis extraction en arrière-plan pour les factures.
-Le stockage est local en développement (`STORAGE_DRIVER=local`) et S3 compatible ailleurs.
+Le stockage est local en développement (`STORAGE_DRIVER=local`, dossier `.storage/`) et S3
+compatible (Cloudflare R2, Scaleway, OCI) en pré-production et en production.
 
 ## Réception des factures par e-mail
 

@@ -1,5 +1,5 @@
 // Stockage objet derrière une interface (décision 0004) :
-// disque local en dev/test, S3 compatible (MinIO, Cloudflare R2, Scaleway, OCI) ailleurs.
+// disque local en dev/test, S3 compatible (Cloudflare R2, Scaleway, OCI) ailleurs.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -41,7 +41,7 @@ export class S3Store implements ObjectStore {
     this.client = new S3Client({
       endpoint: config.endpoint,
       region: config.region,
-      forcePathStyle: true, // requis par MinIO, sans effet gênant ailleurs
+      forcePathStyle: true, // requis par certains services S3 compatibles, sans effet gênant ailleurs
       credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
     });
   }

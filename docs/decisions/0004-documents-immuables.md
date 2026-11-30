@@ -11,7 +11,8 @@ contrats, cartes, tickets Z). Chaque chiffre affiché doit pouvoir être relié 
 - Sa clé est dérivée de son empreinte SHA-256 : `restaurants/<id>/<sha256>`. Le même fichier
   reçu deux fois (par e-mail puis par upload) n'est stocké et traité qu'une fois.
 - Les données extraites sont dans PostgreSQL et pointent vers le document source.
-- Le stockage est derrière une interface (`ObjectStore`) : MinIO en local, R2/Scaleway/OCI en production.
+- Le stockage est derrière une interface (`ObjectStore`) : dossier local en développement, R2/Scaleway/OCI en production.
+  *(Mise à jour du 30/11 : MinIO, prévu au départ en local, ne publie plus d'images Docker publiques.)*
 
 ## Conséquences
 - Traçabilité complète d'un chiffre jusqu'à sa pièce.

@@ -69,6 +69,9 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e.message);
+  // Une connexion refusée donne une AggregateError sans message : on affiche la cause.
+  const msg = e?.message || e?.errors?.map((x: Error) => x.message).join(" ; ") || String(e);
+  console.error(`Échec de la migration : ${msg}`);
+  if (e?.code === "ECONNREFUSED") console.error("PostgreSQL ne répond pas : Docker est-il lancé ? (npm run db:up)");
   process.exit(1);
 });
