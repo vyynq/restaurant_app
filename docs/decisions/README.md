@@ -15,3 +15,4 @@ never rewritten; if it changes, a new decision supersedes it and says so.
 | [0008](0008-envelope-encryption-crypto-shredding.md) | Per-restaurant envelope encryption and crypto-shredding | Accepted |
 | [0009](0009-detection-honeytokens.md) | Append-only security log, detection rules, honeytokens, purple team in CI | Accepted |
 | [0010](0010-satellite-services.md) | Modular monolith with satellite services per trust zone | Accepted |
+| [0011](0011-kubernetes-platform.md) | Kubernetes platform: zero trust, signed images, GitOps, secrets store | Accepted |

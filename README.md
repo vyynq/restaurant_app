@@ -156,6 +156,35 @@ npm run purple-team       # 8/8 attack techniques detected
 npm run detect -- --all   # latest alerts
 ```
 
+## Cloud platform (Kubernetes)
+
+Everything below runs on a throwaway cluster in CI at every push (`kind`), and on a laptop
+with `deploy/k8s/dev-up.sh` (k3d). Production on one Oracle Always Free VM uses the same
+manifests (decision 0011).
+
+| Layer | What | Proven in CI by |
+|---|---|---|
+| Workloads | One Deployment per trust zone; non-root, read-only filesystems, no capabilities, seccomp; Pod Security `restricted` on the namespace | A privileged or root pod is refused |
+| Network | Default-deny NetworkPolicies; sandbox without egress; worker without internet; extraction to public HTTPS only | 10 allowed/blocked flows probed from inside the pods |
+| Zero trust | Linkerd mTLS everywhere; sandbox and extraction accept the **worker's identity** only | With the NetworkPolicy deleted, the app still gets a 403 |
+| Supply chain | Kyverno admits only images signed by this repository's CI (cosign keyless, Rekor), pinned by digest | Signed image admitted, unsigned image in our own registry refused, Docker Hub refused |
+| GitOps | Argo CD deploys `deploy/k8s/overlays/prod`; an AppProject limits what Git may create (no Secrets, no cluster-wide objects); drift is reverted | A deleted NetworkPolicy comes back on its own |
+| Secrets | OpenBao (Vault fork) + External Secrets; values generated inside OpenBao, read-only Kubernetes auth, audit log | Secrets owned by External Secrets, reads in the audit log |
+| Runtime | Falco (eBPF) with Copilote rules → Falcosidekick → app → detection rule R9 | A shell opened in the sandbox becomes a critical alert |
+| Observability | OpenTelemetry spans with W3C context across app → queue → worker → services; Jaeger | One trace spans the four processes |
+
+```bash
+deploy/k8s/dev-up.sh                      # k3d cluster, images, random secrets, deploy
+MESH=1 deploy/k8s/dev-up.sh               # same, with Linkerd
+deploy/k8s/test-isolation.sh              # prove the network rules from inside
+kubectl -n copilote port-forward svc/app 8080:80
+kubectl -n copilote port-forward svc/jaeger 16686:16686   # traces
+```
+
+Every third-party installer is pinned and checked against a SHA-256 recorded in the
+repository (Linkerd CLI, Kyverno, Argo CD and Helm charts), like the GitHub Actions pinned
+to commits.
+
 ## Invoice intake by email
 
 Each restaurant has an address `<inbox_token>@INBOUND_EMAIL_DOMAIN`. An email relay
