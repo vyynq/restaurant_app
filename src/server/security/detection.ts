@@ -139,6 +139,20 @@ export const RULES: Rule[] = [
       where type = 'auth.rate_limited' and at > now() - $1::int * interval '1 minute'
       group by ip having count(*) >= 3`,
   },
+  {
+    id: "R9-runtime",
+    title: "Suspicious activity inside a container (Falco)",
+    severity: "critical",
+    attack: "T1059 / T1610",
+    windowMinutes: 60,
+    sql: `
+      select 'event-' || id as dedup_key,
+             'Falco: ' || (details->>'rule') || ' in ' || coalesce(details->>'pod', 'unknown pod') as summary,
+             jsonb_build_object('event_id', id, 'at', at, 'rule', details->>'rule', 'pod', details->>'pod',
+                                'container', details->>'container', 'cmdline', details->>'cmdline') as evidence
+      from security_events
+      where type = 'runtime.falco' and severity in ('high', 'critical') and at > now() - $1::int * interval '1 minute'`,
+  },
 ];
 
 export interface NewAlert {

@@ -61,7 +61,7 @@ bao_auth 'bao audit list -format=json 2>/dev/null | grep -q "file/" || bao audit
 bao_auth 'bao kv get secret/copilote/database >/dev/null 2>&1 || {
   r() { head -c 24 /dev/urandom | od -An -tx1 | tr -d " \n"; }
   bao kv put secret/copilote/database owner_password=$(r) app_password=$(r) detector_password=$(r) >/dev/null
-  bao kv put secret/copilote/app auth_secret=$(head -c 32 /dev/urandom | base64) inbound_secret=$(r)$(r) >/dev/null
+  bao kv put secret/copilote/app auth_secret=$(head -c 32 /dev/urandom | base64) inbound_secret=$(r)$(r) runtime_token=$(r)$(r) >/dev/null
   bao kv put secret/copilote/keys master_key=$(head -c 32 /dev/urandom | base64) >/dev/null
   echo "  secrets generated"
 }'

@@ -133,6 +133,9 @@ jobs:
         run: npx tsx scripts/e2e-invoice.ts
       - name: Purple-team exercise against the cluster
         run: npm run purple-team
+      - name: Runtime detection, a shell in the sandbox becomes an alert (Falco)
+        if: matrix.mesh == '0'
+        run: deploy/falco/falco-up.sh && deploy/k8s/test-runtime.sh
       - name: Push an unsigned probe image (must be refused at admission)
         if: env.ADMISSION_TEST == 'true'
         run: |

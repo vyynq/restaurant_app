@@ -10,7 +10,7 @@ kubectl apply -f deploy/k8s/base/namespace.yaml >/dev/null
 kubectl -n "$NS" get secret postgres-owner >/dev/null 2>&1 && exit 0
 
 OWNER=$(openssl rand -hex 16); APP=$(openssl rand -hex 16); DET=$(openssl rand -hex 16)
-MASTER=$(openssl rand -base64 32); AUTH=$(openssl rand -base64 32); INBOUND=$(openssl rand -hex 32)
+MASTER=$(openssl rand -base64 32); AUTH=$(openssl rand -base64 32); INBOUND=$(openssl rand -hex 32); RUNTIME=$(openssl rand -hex 32)
 DB=postgres:5432/copilote
 kubectl -n "$NS" create secret generic postgres-owner --from-literal=password="$OWNER" >/dev/null
 kubectl -n "$NS" create secret generic migrate-secrets \
@@ -19,7 +19,7 @@ kubectl -n "$NS" create secret generic migrate-secrets \
 kubectl -n "$NS" create secret generic app-secrets \
   --from-literal=APP_DATABASE_URL="postgres://app_user:$APP@$DB" \
   --from-literal=BETTER_AUTH_SECRET="$AUTH" --from-literal=MASTER_KEY="$MASTER" \
-  --from-literal=INBOUND_EMAIL_SECRET="$INBOUND" >/dev/null
+  --from-literal=INBOUND_EMAIL_SECRET="$INBOUND" --from-literal=RUNTIME_ALERT_TOKEN="$RUNTIME" >/dev/null
 kubectl -n "$NS" create secret generic worker-secrets \
   --from-literal=APP_DATABASE_URL="postgres://app_user:$APP@$DB" \
   --from-literal=MASTER_KEY="$MASTER" \
