@@ -61,4 +61,8 @@ CMD ["extraction.mjs"]
 
 # PostgreSQL, re-published through our pipeline: scanned by Trivy, signed by CI, so the
 # cluster's admission policy can require signatures on every image, the database included.
+# Hardened: gosu (a Go binary, only used to drop root) is removed; the pod runs as the
+# postgres user from the start (runAsUser 70), so nothing in the image needs root.
 FROM postgres:16-alpine AS postgres
+RUN rm -f /usr/local/bin/gosu
+USER postgres

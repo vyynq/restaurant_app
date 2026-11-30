@@ -253,6 +253,7 @@ jobs:
     needs: [check, secrets]
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         target: [app, worker, sandbox, extraction, postgres]
     permissions:
