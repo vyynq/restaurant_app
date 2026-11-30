@@ -1,6 +1,7 @@
 import { getCurrentRestaurantId } from "@/server/current-restaurant";
 import { getDocument } from "@/server/queries";
 import { storeFromEnv } from "@/server/storage";
+import { readDocumentContent } from "@/server/documents/content";
 
 const PREVIEWABLE = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 
@@ -17,9 +18,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/documents/[i
 
   let body: Buffer;
   try {
-    body = await storeFromEnv().get(doc.storageKey);
+    body = await readDocumentContent(restaurantId, doc, storeFromEnv());
   } catch (err) {
-    console.error(`[documents] fichier absent du stockage pour ${doc.id}`, err);
+    console.error(`[documents] cannot read the stored object of ${doc.id}`, err);
     return new Response("Fichier introuvable dans le stockage", { status: 404 });
   }
   const inline = new URL(request.url).searchParams.has("inline") && PREVIEWABLE.has(doc.mimeType);

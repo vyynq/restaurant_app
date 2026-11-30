@@ -3,7 +3,7 @@
 // this file only exists to write typed queries.
 import { sql } from "drizzle-orm";
 import {
-  pgTable, pgEnum, uuid, text, numeric, date, timestamp, real, integer, jsonb, primaryKey, unique,
+  pgTable, pgEnum, uuid, text, numeric, date, timestamp, real, integer, jsonb, primaryKey, unique, customType,
 } from "drizzle-orm/pg-core";
 
 export const memberRole = pgEnum("member_role", ["owner", "chef"]);
@@ -42,6 +42,17 @@ export const suppliers = pgTable("suppliers", {
   siret: text("siret"),
 }, (t) => [unique().on(t.restaurantId, t.name)]);
 
+// PostgreSQL bytea <-> Node.js Buffer.
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+// Per-restaurant data keys, wrapped by the master key (migration 0004).
+export const tenantKeys = pgTable("tenant_keys", {
+  restaurantId: uuid("restaurant_id").primaryKey().references(() => restaurants.id, { onDelete: "cascade" }),
+  kekId: text("kek_id").notNull(),
+  wrappedDek: bytea("wrapped_dek").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const documents = pgTable("documents", {
   id: uuid("id").primaryKey().defaultRandom(),
   restaurantId: uuid("restaurant_id").notNull().references(() => restaurants.id, { onDelete: "cascade" }),
@@ -53,6 +64,7 @@ export const documents = pgTable("documents", {
   storageKey: text("storage_key").notNull(),
   source: documentSource("source").notNull(),
   sender: text("sender"),
+  encryption: text("encryption").$type<"none" | "aes-256-gcm/v1">().notNull().default("none"),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [unique().on(t.restaurantId, t.sha256)]);
 

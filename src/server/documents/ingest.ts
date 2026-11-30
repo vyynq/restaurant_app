@@ -4,6 +4,7 @@ import { fileSha256 } from "@/domain/invoice";
 import { withTenant } from "@/server/db/tenant";
 import { documents, invoices } from "@/server/db/schema";
 import { documentKey, type ObjectStore } from "@/server/storage";
+import { ENCRYPTION_SCHEME, sealDocument } from "@/server/documents/content";
 import type { ExtractInvoiceJob } from "@/server/queue";
 
 export type DocumentKind = (typeof documents.$inferInsert)["kind"];
@@ -31,7 +32,8 @@ export type IngestResult =
 
 /**
  * Single entry point for documents (decision 0004): validation, SHA-256 deduplication,
- * immutable storage, persistence, then background extraction for invoices.
+ * encryption with the restaurant's key, immutable storage, persistence, then background
+ * extraction for invoices.
  */
 export async function ingestDocument(input: IngestInput, deps: IngestDeps): Promise<IngestResult> {
   const reason = checkDocument(input.mimeType, input.data.length, { fromEmail: input.source === "email" });
@@ -49,8 +51,9 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
 
   // Write the object before the row: the key depends on the content, so rewriting is a no-op,
   // and an orphan object (if the insert fails) is harmless.
+  // Encrypted with the restaurant's own key before it ever reaches storage (threat T8).
   const storageKey = documentKey(input.restaurantId, sha256);
-  await deps.store.put(storageKey, input.data, input.mimeType);
+  await deps.store.put(storageKey, await sealDocument(input.restaurantId, sha256, input.data), "application/octet-stream");
 
   const created = await withTenant(input.restaurantId, async (tx) => {
     const [doc] = await tx.insert(documents).values({
@@ -63,6 +66,7 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
       storageKey,
       source: input.source,
       sender: input.sender,
+      encryption: ENCRYPTION_SCHEME,
     }).onConflictDoNothing().returning({ id: documents.id });
     if (!doc) return null; // received at the same time through another channel
 

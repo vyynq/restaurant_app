@@ -33,6 +33,7 @@ jobs:
       BETTER_AUTH_SECRET: ci-secret-not-used-outside-of-tests-0123456789
       BETTER_AUTH_URL: http://localhost:3000
       LOCAL_STORAGE_DIR: /tmp/copilote-storage
+      MASTER_KEY: ${{ secrets.CI_MASTER_KEY || 'Y2ktbWFzdGVyLWtleS0zMi1ieXRlcy1sb25nLTAwMDA=' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

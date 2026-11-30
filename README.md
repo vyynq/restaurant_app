@@ -83,6 +83,14 @@ type and size checks, SHA-256 fingerprint, deduplication, immutable storage
 Storage is local in development (`STORAGE_DRIVER=local`, `.storage/` folder) and
 S3-compatible (Cloudflare R2, Scaleway, OCI) in staging and production.
 
+## Encryption and crypto-shredding
+
+Every document is encrypted with AES-256-GCM before it reaches storage, with **one data key per
+restaurant**, itself wrapped by a master key that never enters the database (`MASTER_KEY`, later
+Vault or a KMS). Deleting a restaurant (`npm run tenant:delete -- <id>`) destroys its key: any copy
+of its documents left in storage or in backups becomes permanently unreadable. Scope and limits:
+[decision 0008](docs/decisions/0008-envelope-encryption-crypto-shredding.md).
+
 ## Invoice intake by email
 
 Each restaurant has an address `<inbox_token>@INBOUND_EMAIL_DOMAIN`. An email relay

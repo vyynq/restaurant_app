@@ -4,6 +4,7 @@ import { withTenant } from "@/server/db/tenant";
 import { documents, invoiceLines, invoices } from "@/server/db/schema";
 import type { ExtractInvoiceJob } from "@/server/queue";
 import type { ObjectStore } from "@/server/storage";
+import { readDocumentContent } from "@/server/documents/content";
 
 export interface ExtractDeps {
   extractor: InvoiceExtractor;
@@ -24,7 +25,10 @@ export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoice
       .returning({ documentId: invoices.documentId });
     if (!row) return null;
     const [doc] = await tx
-      .select({ storageKey: documents.storageKey, mimeType: documents.mimeType })
+      .select({
+        storageKey: documents.storageKey, mimeType: documents.mimeType,
+        sha256: documents.sha256, encryption: documents.encryption,
+      })
       .from(documents)
       .where(eq(documents.id, row.documentId));
     return doc;
@@ -32,7 +36,7 @@ export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoice
   if (!source) throw new Error(`Invoice ${invoiceId} not found for this restaurant`);
 
   try {
-    const data = await deps.store.get(source.storageKey);
+    const data = await readDocumentContent(restaurantId, source, deps.store);
     const extracted = ExtractedInvoice.parse(await deps.extractor.extract(data, source.mimeType));
 
     await withTenant(restaurantId, async (tx) => {

@@ -19,6 +19,10 @@ describe.skipIf(!enabled)("database integration", async () => {
   const { LocalStore } = await import("@/server/storage");
   const { ingestDocument } = await import("@/server/documents/ingest");
   const { handleInboundEmail, signInbound } = await import("@/server/inbound/email");
+  const { readDocumentContent } = await import("@/server/documents/content");
+  const { getTenantKey } = await import("@/server/crypto/keys");
+  const { deleteRestaurant } = await import("@/server/accounts");
+  const { tenantKeys } = await import("@/server/db/schema");
 
   const store = new LocalStore(await mkdtemp(path.join(tmpdir(), "copilote-")));
   const queued: { restaurantId: string; invoiceId: string }[] = [];
@@ -100,7 +104,7 @@ describe.skipIf(!enabled)("database integration", async () => {
 
       const docs = await withTenant(a, (tx) => tx.select().from(documents));
       expect(docs).toHaveLength(1);
-      expect(await store.get(docs[0].storageKey)).toEqual(data);
+      expect(await readDocumentContent(a, docs[0], store)).toEqual(data);
     });
 
     it("rejects an executable", async () => {
@@ -173,6 +177,49 @@ describe.skipIf(!enabled)("database integration", async () => {
     it("answers 404 for an unknown address", async () => {
       const res = await send({ to: `${"0".repeat(32)}@${domain}`, from: "a@b.fr", attachments: [] });
       expect(res.status).toBe(404);
+    });
+  });
+
+  describe("encryption and crypto-shredding", () => {
+    it("stores documents encrypted with the restaurant's own key", async () => {
+      const marker = `SECRET-${randomUUID()}`;
+      const data = Buffer.concat([Buffer.from(`%PDF-1.7\n${marker}\n`), randomBytes(1024)]);
+      const r = await ingestDocument({
+        restaurantId: a, data, filename: "enc.pdf", mimeType: "application/pdf", kind: "contract", source: "upload",
+      }, ingestDeps);
+      if (r.status !== "stored") throw new Error("not stored");
+      const [doc] = await withTenant(a, (tx) => tx.select().from(documents).where(eq(documents.id, r.documentId)));
+
+      expect(doc.encryption).toBe("aes-256-gcm/v1");
+      const raw = await store.get(doc.storageKey);
+      expect(raw.includes(Buffer.from(marker))).toBe(false); // the bucket only holds ciphertext
+      expect(await readDocumentContent(a, doc, store)).toEqual(data);
+
+      // Another restaurant cannot even see that key exists (RLS on tenant_keys).
+      expect(await withTenant(b, (tx) => tx.select().from(tenantKeys))).toHaveLength(1); // only its own
+      expect(await withTenant(b, (tx) => tx.select().from(tenantKeys).where(eq(tenantKeys.restaurantId, a)))).toEqual([]);
+    });
+
+    it("deleting a restaurant destroys its key: a leftover copy can never be decrypted", async () => {
+      const c = randomUUID();
+      await withTenant(c, (tx) => tx.insert(restaurants).values({ id: c, name: "Resto C" }));
+      const data = Buffer.from("%PDF-1.7\nconfidential contract\n");
+      const r = await ingestDocument({
+        restaurantId: c, data, filename: "c.pdf", mimeType: "application/pdf", kind: "contract", source: "upload",
+      }, ingestDeps);
+      if (r.status !== "stored") throw new Error("not stored");
+      const [doc] = await withTenant(c, (tx) => tx.select().from(documents));
+      const backupCopy = await store.get(doc.storageKey); // what a backup would still hold
+
+      const res = await deleteRestaurant(c, store);
+      expect(res).toEqual({ objects: 1, failed: 0 });
+      await expect(store.get(doc.storageKey)).rejects.toThrow(); // object removed
+      expect(await getTenantKey(c, { create: false })).toBeNull(); // key destroyed
+
+      // The backup copy is still ciphertext, and nothing can unwrap a key for it anymore.
+      expect(backupCopy.includes(Buffer.from("confidential"))).toBe(false);
+      await expect(readDocumentContent(c, doc, { get: async () => backupCopy, put: async () => {}, delete: async () => {} }))
+        .rejects.toThrow("data key no longer exists");
     });
   });
 

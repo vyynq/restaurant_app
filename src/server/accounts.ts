@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { withTenant } from "@/server/db/tenant";
-import { memberships, restaurants } from "@/server/db/schema";
+import { documents, memberships, restaurants } from "@/server/db/schema";
+import { forgetCachedKey } from "@/server/crypto/keys";
+import type { ObjectStore } from "@/server/storage";
 
 export type Role = (typeof memberships.$inferSelect)["role"];
 
@@ -29,4 +31,29 @@ export async function createRestaurantForUser(userId: string, name: string): Pro
   });
   await db.insert(memberships).values({ userId, restaurantId, role: "owner" });
   return restaurantId;
+}
+
+/**
+ * Deletes a restaurant and everything it owns (principle 1), with crypto-shredding:
+ * the restaurant's data key goes with it (tenant_keys cascades), so any copy of its
+ * encrypted documents left in storage or in backups becomes permanently unreadable.
+ * Stored objects are then deleted best-effort; a failure there leaves only ciphertext.
+ */
+export async function deleteRestaurant(restaurantId: string, store: ObjectStore): Promise<{ objects: number; failed: number }> {
+  const keys = await withTenant(restaurantId, async (tx) => {
+    const docs = await tx.select({ storageKey: documents.storageKey }).from(documents);
+    await tx.delete(restaurants).where(eq(restaurants.id, restaurantId)); // cascades to every table, key included
+    return docs.map((d) => d.storageKey);
+  });
+  forgetCachedKey(restaurantId);
+
+  let failed = 0;
+  for (const key of keys) {
+    try {
+      await store.delete(key);
+    } catch {
+      failed++;
+    }
+  }
+  return { objects: keys.length, failed };
 }

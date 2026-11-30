@@ -1,12 +1,13 @@
 // Object storage behind an interface (decision 0004):
 // local disk in dev/test, S3-compatible (Cloudflare R2, Scaleway, OCI) elsewhere.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 export interface ObjectStore {
   put(key: string, data: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Buffer>;
+  delete(key: string): Promise<void>;
 }
 
 /** Document key: derived from its fingerprint, hence idempotent. */
@@ -29,6 +30,10 @@ export class LocalStore implements ObjectStore {
 
   async get(key: string) {
     return readFile(this.resolve(key));
+  }
+
+  async delete(key: string) {
+    await rm(this.resolve(key), { force: true });
   }
 }
 
@@ -56,6 +61,10 @@ export class S3Store implements ObjectStore {
   async get(key: string) {
     const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
     return Buffer.from(await res.Body!.transformToByteArray());
+  }
+
+  async delete(key: string) {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 }
 
