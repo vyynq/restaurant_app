@@ -8,4 +8,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   echo "  … $s"; sleep 10
 done
 kubectl -n argocd get application copilote -o jsonpath='{.status.conditions}{"\n"}{.status.operationState.message}{"\n"}'
+echo "Out of sync:"
+kubectl -n argocd get application copilote \
+  -o jsonpath='{range .status.resources[?(@.status=="OutOfSync")]}  {.kind}/{.name}{"\n"}{end}'
 exit 1

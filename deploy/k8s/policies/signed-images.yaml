@@ -10,6 +10,9 @@ metadata:
   annotations:
     policies.kyverno.io/title: Signed images from Copilote CI only
     policies.kyverno.io/category: Supply chain
+    # Check and pin Pods only: rewriting Deployments to digests would fight Argo CD, which
+    # would see the cluster drift from Git on every sync.
+    pod-policies.kyverno.io/autogen-controllers: none
 spec:
   background: false
   webhookTimeoutSeconds: 30
