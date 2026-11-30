@@ -9,6 +9,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { remoteDisarm } from "./remote";
 
 export interface DisarmOptions {
   maxPages?: number;
@@ -77,10 +78,13 @@ async function rasterizerAvailable(bin: string): Promise<boolean> {
 }
 
 /**
+ * SANDBOX_URL set: render in the sandbox service. Otherwise in-process:
  * DISARM=on (production: refuse to start without a rasterizer), off, or auto (default: on when
  * pdftoppm is installed, e.g. in the worker image; skipped with a warning on a laptop without it).
  */
 export async function disarmFromEnv(): Promise<((pdf: Buffer) => Promise<Buffer[]>) | null> {
+  // Split deployment: rendering happens in the sandbox service, never in the worker.
+  if (process.env.SANDBOX_URL) return remoteDisarm(process.env.SANDBOX_URL);
   const mode = process.env.DISARM ?? "auto";
   if (mode === "off") return null;
   const available = await rasterizerAvailable(DEFAULTS.rasterizer);

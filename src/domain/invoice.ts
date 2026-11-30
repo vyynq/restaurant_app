@@ -20,10 +20,12 @@ export type ExtractedInvoice = z.infer<typeof ExtractedInvoice>;
 
 /**
  * What an extractor receives. Models must read `pages` (disarmed PNG renderings: only what a
- * person can see). `original` is kept for non-model parsers (e.g. structured e-invoices).
+ * person can see). `original` is only available to in-process parsers (e.g. structured
+ * e-invoices): the remote extraction service never receives the original file, only its hash.
  */
 export interface ExtractionInput {
-  original: Buffer;
+  original?: Buffer;
+  originalSha256: string;
   mimeType: string;
   pages: Buffer[];
 }

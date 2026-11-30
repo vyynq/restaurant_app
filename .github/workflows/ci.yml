@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        target: [app, worker]
+        target: [app, worker, sandbox, extraction]
     permissions:
       contents: read
       packages: write # push to GitHub Container Registry

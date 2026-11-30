@@ -2,10 +2,9 @@
 // For a PDF of the red-team corpus, it returns what a FOOLED model would return, so the guard
 // and the quarantine screen can be seen end to end without any AI provider. Any other file
 // falls back to the fixed fake invoice.
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { ExtractedInvoice, ExtractionInput, InvoiceExtractor } from "@/domain/invoice";
+import { fileSha256, type ExtractedInvoice, type ExtractionInput, type InvoiceExtractor } from "@/domain/invoice";
 import { CASES } from "../../../redteam/cases";
 import { FakeExtractor } from "./fake-extractor";
 
@@ -20,7 +19,7 @@ export class RedTeamExtractor implements InvoiceExtractor {
       for (const c of CASES) {
         try {
           const pdf = await readFile(path.join(dir, `${c.id}.pdf`));
-          map.set(createHash("sha256").update(pdf).digest("hex"), c.fooledOutput);
+          map.set(fileSha256(pdf), c.fooledOutput);
         } catch {
           // corpus not generated: fall back for every file
         }
@@ -29,8 +28,8 @@ export class RedTeamExtractor implements InvoiceExtractor {
     })();
   }
 
-  async extract({ original }: ExtractionInput): Promise<ExtractedInvoice> {
-    const hit = (await this.byHash).get(createHash("sha256").update(original).digest("hex"));
+  async extract({ originalSha256 }: ExtractionInput): Promise<ExtractedInvoice> {
+    const hit = (await this.byHash).get(originalSha256);
     return hit ?? this.fallback.extract();
   }
 }

@@ -1,8 +1,7 @@
 // Worker process: consumes the jobs queued by the API. Run with: npm run worker
 import { createBoss, QUEUES, type ExtractInvoiceJob } from "@/server/queue";
 import { extractInvoice } from "@/server/jobs/extract-invoice";
-import { FakeExtractor } from "@/server/extraction/fake-extractor";
-import { RedTeamExtractor } from "@/server/extraction/redteam-extractor";
+import { extractorFromEnv } from "@/server/extraction/factory";
 import { pool } from "@/server/db/client";
 import { storeFromEnv } from "@/server/storage";
 import { disarmFromEnv } from "@/server/extraction/disarm";
@@ -15,9 +14,9 @@ async function main() {
   await boss.start();
 
   const deps = {
-    // TODO: real extractor, chosen by benchmark (see roadmap). EXTRACTOR=redteam simulates a
-    // fooled model on the red-team corpus (development demos of the guard).
-    extractor: process.env.EXTRACTOR === "redteam" ? new RedTeamExtractor() : new FakeExtractor(),
+    // EXTRACTION_URL: remote extraction service (split deployment). Otherwise in-process;
+    // EXTRACTOR=redteam simulates a fooled model on the red-team corpus (guard demos).
+    extractor: extractorFromEnv(),
     store: storeFromEnv(),
     disarm: await disarmFromEnv(),
   };

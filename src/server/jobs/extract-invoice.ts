@@ -1,7 +1,7 @@
 import { logSecurityEvent } from "@/server/security/events";
 import { and, desc, eq, ne, or, sql } from "drizzle-orm";
 import { guardInvoice, normalizeLabel } from "@/domain/invoice-guard";
-import { ExtractedInvoice, type InvoiceExtractor } from "@/domain/invoice";
+import { ExtractedInvoice, fileSha256, type InvoiceExtractor } from "@/domain/invoice";
 import { withTenant } from "@/server/db/tenant";
 import { documents, invoiceLines, invoices } from "@/server/db/schema";
 import type { ExtractInvoiceJob } from "@/server/queue";
@@ -45,7 +45,7 @@ export async function extractInvoice({ restaurantId, invoiceId }: ExtractInvoice
     const pages = source.mimeType === "application/pdf"
       ? (deps.disarm ? await deps.disarm(data) : [])
       : [data];
-    const extracted = ExtractedInvoice.parse(await deps.extractor.extract({ original: data, mimeType: source.mimeType, pages }));
+    const extracted = ExtractedInvoice.parse(await deps.extractor.extract({ original: data, originalSha256: fileSha256(data), mimeType: source.mimeType, pages }));
 
     const guard = guardInvoice(extracted, await priceHistory(restaurantId, invoiceId));
 

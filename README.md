@@ -30,18 +30,30 @@ Checks: `npm run lint`, `npm run typecheck`, `npm test`. Integration tests run w
 
 ## Architecture
 
+A **modular monolith with satellite services** (decision 0010): the core (app, worker,
+PostgreSQL) stays one codebase and one database; the two components that handle untrusted
+input or a third-party key run as separate services, each in its own trust zone.
+
 ```
-Next.js (pages + API) ──► PostgreSQL (data + pg-boss job queue)
-                                │
-                          Worker (same codebase) ──► vision AI model (extraction)
-                                │
-                          S3 object storage (invoices)
+             Browser / email relay
+                      │
+             Next.js app (pages + API) ──► PostgreSQL (data, RLS, pg-boss queue, security log)
+                                                 │
+                                           Worker  ── holds tenant keys, talks to the database
+                                         ┌───────┴────────┐
+                     Sandbox (PDF → PNG)                   Extraction (AI model)
+                     no secrets, no egress                 AI key only, never the original file
 ```
 
-- **One language** (TypeScript) and **one data service** (PostgreSQL): the job queue lives in
-  Postgres through pg-boss, no Redis to host.
-- The API only stores the invoice and enqueues a job; the model call happens in the worker,
-  outside any transaction.
+| Component | Holds | Never holds |
+|---|---|---|
+| app | session secret, DB access (app_user) | AI key, PDF parser |
+| worker | master key, DB access | PDF parser, AI key |
+| sandbox | nothing | any secret, any network route out |
+| extraction | AI provider key | DB access, tenant keys, original files |
+
+Without `SANDBOX_URL` / `EXTRACTION_URL`, the worker does both in-process (development).
+`docker compose --profile split up -d --build` runs the split version locally.
 
 ## Authentication
 

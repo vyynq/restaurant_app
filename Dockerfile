@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1
-# Two minimal images from one build (threat T9):
-#   app    — Next.js standalone server
-#   worker — background jobs and migrations, bundled into single files (no node_modules),
-#            plus poppler to render PDFs to images before any model reads them (disarm)
-# Both run as a non-root user. The app is distroless (no shell, no package manager).
+# Four minimal images from one build (threat T9), one per trust zone:
+#   app        — Next.js standalone server
+#   worker     — background jobs and migrations; holds tenant keys, so it does NOT contain
+#                any PDF parser (rendering is delegated to the sandbox through SANDBOX_URL)
+#   sandbox    — renders untrusted PDFs with poppler; holds no secret at all
+#   extraction — calls the AI model; holds only the AI key
+# All run as non-root. Everything but the sandbox is distroless (no shell, no package manager).
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
@@ -26,15 +28,32 @@ USER nonroot
 EXPOSE 3000
 CMD ["server.js"]
 
-FROM node:22-bookworm-slim AS worker
-# poppler-utils: pdftoppm for content disarm; util-linux (prlimit) caps the renderer's memory.
+FROM gcr.io/distroless/nodejs22-debian12:nonroot AS worker
+WORKDIR /app
+ENV NODE_ENV=production DISARM=on
+COPY --from=build /app/dist/src/worker ./dist/src/worker
+COPY --from=build /app/dist/scripts ./dist/scripts
+COPY --from=build /app/migrations ./migrations
+USER nonroot
+# Migrations: docker run <image> dist/scripts/migrate.mjs
+CMD ["dist/src/worker/index.mjs"]
+
+FROM node:22-bookworm-slim AS sandbox
+# poppler-utils: pdftoppm; prlimit (util-linux, already in the base image) caps its memory.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ENV NODE_ENV=production DISARM=on
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/migrations ./migrations
+ENV NODE_ENV=production PORT=8081
+COPY --from=build /app/dist/src/services/sandbox.mjs ./sandbox.mjs
 USER node
-# Migrations: docker run <image> node dist/scripts/migrate.mjs
-CMD ["node", "dist/src/worker/index.mjs"]
+EXPOSE 8081
+CMD ["node", "sandbox.mjs"]
+
+FROM gcr.io/distroless/nodejs22-debian12:nonroot AS extraction
+WORKDIR /app
+ENV NODE_ENV=production PORT=8082
+COPY --from=build /app/dist/src/services/extraction.mjs ./extraction.mjs
+USER nonroot
+EXPOSE 8082
+CMD ["extraction.mjs"]
