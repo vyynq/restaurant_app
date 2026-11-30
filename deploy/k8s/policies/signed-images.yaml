@@ -1,0 +1,48 @@
+# Admission control (threat T9, closing the supply-chain loop): the cluster only runs images
+# that our CI built and signed. cosign signs every image keyless in CI (.github/workflows);
+# Kyverno verifies that signature, the signer's identity (this repository's workflow on
+# main) and the Rekor transparency log entry before any pod is admitted, then pins the
+# image to its digest so a tag moved afterwards changes nothing.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: copilote-supply-chain
+  annotations:
+    policies.kyverno.io/title: Signed images from Copilote CI only
+    policies.kyverno.io/category: Supply chain
+spec:
+  background: false
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: signed-by-our-ci
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [copilote] }
+      verifyImages:
+        - imageReferences: ["ghcr.io/vyynq/restaurant_app/*"]
+          failureAction: Enforce
+          required: true
+          mutateDigest: true
+          verifyDigest: true
+          imageRegistryCredentials:
+            secrets: [ghcr-pull] # read-only token, in the kyverno namespace
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/vyynq/restaurant_app/.github/workflows/ci.yml@refs/heads/main"
+                    issuer: "https://token.actions.githubusercontent.com"
+                    rekor: { url: "https://rekor.sigstore.dev" }
+
+    - name: allowed-registries
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [copilote] }
+      validate:
+        failureAction: Enforce
+        message: "Only images from Copilote's registry (and the Linkerd proxy) may run here."
+        pattern:
+          spec:
+            =(initContainers):
+              - image: "ghcr.io/vyynq/restaurant_app/* | cr.l5d.io/linkerd/*"
+            containers:
+              - image: "ghcr.io/vyynq/restaurant_app/* | cr.l5d.io/linkerd/*"

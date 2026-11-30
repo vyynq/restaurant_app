@@ -79,7 +79,8 @@ jobs:
 
   cluster:
     name: Kubernetes end to end (kind${{ matrix.mesh == '1' && ' + Linkerd' || '' }})
-    needs: [check]
+    # After the images: on main, the admission test runs this commit's signed images.
+    needs: [check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -88,6 +89,9 @@ jobs:
         mesh: ["0", "1"]
     permissions:
       contents: read
+      packages: write # pushes one deliberately UNSIGNED probe image for the admission test
+    env:
+      ADMISSION_TEST: ${{ matrix.mesh == '0' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -129,6 +133,20 @@ jobs:
         run: npx tsx scripts/e2e-invoice.ts
       - name: Purple-team exercise against the cluster
         run: npm run purple-team
+      - name: Push an unsigned probe image (must be refused at admission)
+        if: env.ADMISSION_TEST == 'true'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag copilote/sandbox:dev "ghcr.io/${{ github.repository }}/unsigned-probe:ci"
+          docker push -q "ghcr.io/${{ github.repository }}/unsigned-probe:ci"
+      - name: Admission control, only images signed by this workflow run (Kyverno + cosign)
+        if: env.ADMISSION_TEST == 'true'
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNED_IMAGE: ghcr.io/${{ github.repository }}/sandbox:${{ github.sha }}
+          UNSIGNED_IMAGE: ghcr.io/${{ github.repository }}/unsigned-probe:ci
+        run: deploy/k8s/policy-up.sh && deploy/k8s/test-admission.sh
       - name: Cluster state on failure
         if: failure()
         run: |
