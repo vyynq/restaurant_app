@@ -78,10 +78,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   cluster:
-    name: Kubernetes end to end (kind)
+    name: Kubernetes end to end (kind${{ matrix.mesh == '1' && ' + Linkerd' || '' }})
     needs: [check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mesh: ["0", "1"]
     permissions:
       contents: read
     steps:
@@ -94,20 +98,29 @@ jobs:
       - name: Tools (kind and kubectl ship with the runner image)
         run: kind version && kubectl version --client
       - name: Cluster, images, random secrets, deploy
+        env:
+          MESH: ${{ matrix.mesh }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # GitHub API rate limit when resolving Linkerd
         run: CLUSTER=kind deploy/k8s/dev-up.sh
       - name: Isolation from inside the cluster (NetworkPolicies, Pod Security, secrets)
         run: deploy/k8s/test-isolation.sh
+      - name: Service mesh (mTLS identities, policy holds without the NetworkPolicy)
+        if: matrix.mesh == '1'
+        run: deploy/k8s/test-mesh.sh
       - name: Port-forward the app and the database
         run: |
           kubectl -n copilote port-forward svc/app 8080:80 > /tmp/pf-app.log 2>&1 &
           kubectl -n copilote port-forward svc/postgres 15432:5432 > /tmp/pf-pg.log 2>&1 &
           secret() { kubectl -n copilote get secret "$1" -o "jsonpath={.data.$2}" | base64 -d; }
           APP_PW=$(secret migrate-secrets APP_DB_PASSWORD); DET_PW=$(secret migrate-secrets DETECTOR_DB_PASSWORD)
+          MASTER=$(secret app-secrets MASTER_KEY); AUTH=$(secret app-secrets BETTER_AUTH_SECRET)
+          # Throwaway values of an ephemeral cluster, masked anyway: logs never show a key.
+          for v in "$APP_PW" "$DET_PW" "$MASTER" "$AUTH"; do echo "::add-mask::$v"; done
           {
             echo "APP_DATABASE_URL=postgres://app_user:$APP_PW@localhost:15432/copilote"
             echo "DETECTOR_DATABASE_URL=postgres://security_detector:$DET_PW@localhost:15432/copilote"
-            echo "MASTER_KEY=$(secret app-secrets MASTER_KEY)"
-            echo "BETTER_AUTH_SECRET=$(secret app-secrets BETTER_AUTH_SECRET)"
+            echo "MASTER_KEY=$MASTER"
+            echo "BETTER_AUTH_SECRET=$AUTH"
             echo "BETTER_AUTH_URL=http://localhost:8080"
             echo "FUZZ_BASE_URL=http://localhost:8080"
           } >> "$GITHUB_ENV"
@@ -119,7 +132,8 @@ jobs:
       - name: Cluster state on failure
         if: failure()
         run: |
-          kubectl -n copilote get pods,jobs,netpol -o wide || true
+          kubectl get pods -A -o wide || true
+          kubectl -n copilote get events --sort-by=.lastTimestamp | tail -40 || true
           kubectl -n copilote describe pods | tail -80 || true
           for d in app worker sandbox extraction; do echo "--- $d"; kubectl -n copilote logs deploy/$d --tail=40 || true; done
           kubectl -n copilote logs job/migrate --tail=40 || true

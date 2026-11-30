@@ -1,0 +1,90 @@
+# Authorization by cryptographic identity. Even if a NetworkPolicy is deleted or a pod gets
+# the right IP, a request is only served if the caller's mTLS certificate names an allowed
+# ServiceAccount. Verified in CI by removing the sandbox NetworkPolicy and calling it.
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata: { name: sandbox-http }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: sandbox } }
+  port: http
+  proxyProtocol: HTTP/1
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata: { name: worker-identity }
+spec:
+  identityRefs:
+    - { kind: ServiceAccount, name: worker }
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata: { name: sandbox-from-worker }
+spec:
+  targetRef: { group: policy.linkerd.io, kind: Server, name: sandbox-http }
+  requiredAuthenticationRefs:
+    - { group: policy.linkerd.io, kind: MeshTLSAuthentication, name: worker-identity }
+---
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata: { name: extraction-http }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: extraction } }
+  port: http
+  proxyProtocol: HTTP/1
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata: { name: extraction-from-worker }
+spec:
+  targetRef: { group: policy.linkerd.io, kind: Server, name: extraction-http }
+  requiredAuthenticationRefs:
+    - { group: policy.linkerd.io, kind: MeshTLSAuthentication, name: worker-identity }
+---
+# PostgreSQL: app, worker and migrations only (opaque TCP, identity still enforced).
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata: { name: postgres }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
+  port: 5432
+  proxyProtocol: opaque
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata: { name: database-clients }
+spec:
+  identityRefs:
+    - { kind: ServiceAccount, name: app }
+    - { kind: ServiceAccount, name: worker }
+    - { kind: ServiceAccount, name: migrate }
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata: { name: postgres-clients }
+spec:
+  targetRef: { group: policy.linkerd.io, kind: Server, name: postgres }
+  requiredAuthenticationRefs:
+    - { group: policy.linkerd.io, kind: MeshTLSAuthentication, name: database-clients }
+---
+# The app is the public entry point: reachable without a mesh identity (ingress, port-forward).
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata: { name: app-http }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: app } }
+  port: http
+  proxyProtocol: HTTP/1
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: NetworkAuthentication
+metadata: { name: anywhere }
+spec:
+  networks: [{ cidr: 0.0.0.0/0 }, { cidr: "::/0" }]
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata: { name: app-public }
+spec:
+  targetRef: { group: policy.linkerd.io, kind: Server, name: app-http }
+  requiredAuthenticationRefs:
+    - { group: policy.linkerd.io, kind: NetworkAuthentication, name: anywhere }

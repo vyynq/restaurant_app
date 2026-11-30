@@ -1,0 +1,18 @@
+# Linkerd service mesh: mutual TLS between every pod, and authorization by workload identity
+# (the ServiceAccount) on top of the NetworkPolicies. Requires deploy/k8s/mesh-up.sh first.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: { kind: Namespace, name: copilote }
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          linkerd.io/inject: enabled
+          # Anything without an explicit authorization must at least present a mesh identity.
+          config.linkerd.io/default-inbound-policy: all-authenticated
+          # Native sidecars: the proxy exits with the migration Job instead of keeping it alive.
+          config.alpha.linkerd.io/proxy-enable-native-sidecar: "true"
+resources:
+  - policies.yaml
+  - networkpolicies.yaml

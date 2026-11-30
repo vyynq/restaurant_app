@@ -2,6 +2,7 @@
 # Local Kubernetes for Copilote: cluster, images, random secrets, deploy, port-forward.
 #   deploy/k8s/dev-up.sh            # k3d (Mac: brew install k3d kubectl)
 #   CLUSTER=kind deploy/k8s/dev-up.sh   # kind (CI)
+#   MESH=1 deploy/k8s/dev-up.sh     # with the Linkerd service mesh (mTLS + identity policies)
 # Then open http://localhost:8080. Tear down: k3d cluster delete copilote
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -31,6 +32,13 @@ for c in "${COMPONENTS[@]}"; do
   else k3d image import "copilote/$c:dev" -c "$NAME" >/dev/null; fi
 done
 
+OVERLAY=deploy/k8s/overlays/dev
+if [ "${MESH:-}" = 1 ]; then
+  echo "▸ service mesh"
+  deploy/k8s/mesh-up.sh
+  OVERLAY=deploy/k8s/overlays/dev-mesh
+fi
+
 echo "▸ namespace and secrets (random, generated once, never written to disk)"
 kubectl apply -f deploy/k8s/base/namespace.yaml >/dev/null
 if ! kubectl -n "$NS" get secret postgres-owner >/dev/null 2>&1; then
@@ -53,7 +61,7 @@ fi
 
 echo "▸ deploy"
 kubectl -n "$NS" delete job migrate --ignore-not-found >/dev/null
-kubectl apply -k deploy/k8s/overlays/dev >/dev/null
+kubectl apply -k "$OVERLAY" >/dev/null
 kubectl -n "$NS" rollout status statefulset/postgres --timeout=180s
 kubectl -n "$NS" wait --for=condition=complete job/migrate --timeout=240s
 for d in app worker sandbox extraction; do

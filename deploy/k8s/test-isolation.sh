@@ -10,13 +10,22 @@ NODE_SLIM=node                    # sandbox image
 ip_of() { kubectl -n "$NS" get svc "$1" -o jsonpath='{.spec.clusterIP}'; }
 PG=$(ip_of postgres); SANDBOX=$(ip_of sandbox); APP=$(ip_of app)
 
-# probe <deployment> <node binary> <host> <port>  → exit 0 if a TCP connection opens within 4 s
+# probe <deployment> <node binary> <host> <port>  → exit 0 if the SERVICE answers within 4 s.
+# A bare TCP connect is not enough: with a service mesh the local proxy accepts every
+# connection, so we require an application-level answer (PostgreSQL SSLRequest reply, or an
+# HTTP status below 500; a 502/503/504 comes from a proxy that could not reach the target).
 probe() {
   kubectl -n "$NS" exec "deploy/$1" -c "$1" -- "$2" -e "
-    const s = require('net').connect({ host: '$3', port: $4 });
-    s.setTimeout(4000, () => process.exit(1));
-    s.on('connect', () => process.exit(0));
-    s.on('error', () => process.exit(1));" >/dev/null 2>&1
+    const [host, port] = ['$3', $4];
+    const done = (ok) => process.exit(ok ? 0 : 1);
+    setTimeout(() => done(false), 4000);
+    if (port === 5432) {
+      const s = require('net').connect({ host, port }, () => s.write(Buffer.from([0,0,0,8,4,210,22,47])));
+      s.on('data', () => done(true)); s.on('error', () => done(false)); s.on('close', () => done(false));
+    } else {
+      const url = port === 443 ? 'https://' + host : 'http://' + host + ':' + port + '/';
+      fetch(url, { signal: AbortSignal.timeout(3500) }).then((r) => done(r.status < 500), () => done(false));
+    }" >/dev/null 2>&1
 }
 
 expect() { # expect <allowed|blocked> <description> <probe args...>
@@ -32,6 +41,7 @@ expect allowed "worker → postgres (needed)"           worker "$NODE_DISTROLESS
 expect blocked "sandbox → internet"                   sandbox "$NODE_SLIM" 1.1.1.1 443
 expect blocked "sandbox → postgres"                   sandbox "$NODE_SLIM" "$PG" 5432
 expect blocked "sandbox → app"                        sandbox "$NODE_SLIM" "$APP" 80
+expect allowed "app → postgres (needed)"              app "$NODE_DISTROLESS" postgres 5432
 expect blocked "extraction → postgres"                extraction "$NODE_DISTROLESS" "$PG" 5432
 expect blocked "app → sandbox (only the worker may)"  app "$NODE_DISTROLESS" "$SANDBOX" 8081
 expect blocked "worker → internet (holds the master key)" worker "$NODE_DISTROLESS" 1.1.1.1 443

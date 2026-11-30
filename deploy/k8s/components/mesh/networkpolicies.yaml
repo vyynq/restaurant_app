@@ -1,0 +1,16 @@
+# What the proxies themselves need: DNS (also in the sandbox, for its own proxy) and the
+# Linkerd control plane (identity certificates, service discovery, policies).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-mesh-control-plane }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: linkerd } }
+      ports: [{ port: 8080 }, { port: 8086 }, { port: 8090 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
