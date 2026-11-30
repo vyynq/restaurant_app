@@ -12,11 +12,11 @@ components:
   - ../../components/mesh
   - ../../components/external-secrets
 images:
-  - { name: copilote/app, newName: ghcr.io/vyynq/restaurant_app/app, newTag: latest }
-  - { name: copilote/worker, newName: ghcr.io/vyynq/restaurant_app/worker, newTag: latest }
-  - { name: copilote/sandbox, newName: ghcr.io/vyynq/restaurant_app/sandbox, newTag: latest }
-  - { name: copilote/extraction, newName: ghcr.io/vyynq/restaurant_app/extraction, newTag: latest }
-  - { name: postgres, newName: ghcr.io/vyynq/restaurant_app/postgres, newTag: latest }
+  - { name: copilote/app, newName: ghcr.io/vyynq/restaurant_app/app, newTag: c2b8679418d1eac4dd1328ea46f66204db5ed788 }
+  - { name: copilote/worker, newName: ghcr.io/vyynq/restaurant_app/worker, newTag: c2b8679418d1eac4dd1328ea46f66204db5ed788 }
+  - { name: copilote/sandbox, newName: ghcr.io/vyynq/restaurant_app/sandbox, newTag: c2b8679418d1eac4dd1328ea46f66204db5ed788 }
+  - { name: copilote/extraction, newName: ghcr.io/vyynq/restaurant_app/extraction, newTag: c2b8679418d1eac4dd1328ea46f66204db5ed788 }
+  - { name: postgres, newName: ghcr.io/vyynq/restaurant_app/postgres, newTag: c2b8679418d1eac4dd1328ea46f66204db5ed788 }
 configMapGenerator:
   - name: copilote-config
     behavior: merge
