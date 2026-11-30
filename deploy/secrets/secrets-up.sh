@@ -29,7 +29,12 @@ kubectl create namespace openbao --dry-run=client -o yaml | kubectl apply -f - >
 kubectl label namespace openbao pod-security.kubernetes.io/enforce=restricted --overwrite >/dev/null
 helm upgrade --install openbao "$(fetch "$BAO_CHART" "$BAO_CHART_SHA256")" -n openbao -f openbao-values.yaml >/dev/null
 kubectl apply -f networkpolicy.yaml >/dev/null
-kubectl -n openbao wait --for=jsonpath='{.status.phase}'=Running pod/openbao-0 --timeout=180s >/dev/null
+for i in $(seq 1 60); do # image pull and volume binding can take a few minutes
+  [ "$(kubectl -n openbao get pod openbao-0 -o jsonpath='{.status.phase}' 2>/dev/null)" = Running ] && break
+  [ "$i" = 60 ] && { kubectl -n openbao describe pod openbao-0 | tail -20; exit 1; }
+  sleep 5
+done
+sleep 5 # let the server open its listener
 
 bao() { kubectl -n openbao exec openbao-0 -- env BAO_ADDR=http://127.0.0.1:8200 bao "$@"; }
 # Authenticated calls: the token travels on stdin, never on a command line.
