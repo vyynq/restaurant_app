@@ -1,0 +1,18 @@
+# Tracing for local clusters and CI: Jaeger (in-memory) receives OpenTelemetry spans from
+# the four components. Production would ship the same OTLP stream to a managed backend.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - jaeger.yaml
+configMapGenerator:
+  - name: copilote-config
+    behavior: merge
+    literals:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
+patches:
+  # The services do not read the shared ConfigMap (least privilege): only this variable.
+  - target: { kind: Deployment, name: "sandbox|extraction" }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://jaeger:4318" }

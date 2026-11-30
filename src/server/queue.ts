@@ -8,6 +8,8 @@ export const QUEUES = {
 export interface ExtractInvoiceJob {
   restaurantId: string;
   invoiceId: string;
+  /** W3C trace context of the upload, so the worker continues the same trace. */
+  trace?: Record<string, string>;
 }
 
 /**

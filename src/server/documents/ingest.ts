@@ -1,4 +1,5 @@
 import { logSecurityEvent } from "@/server/security/events";
+import { currentTraceHeaders, withSpan } from "@/server/telemetry";
 import { and, eq } from "drizzle-orm";
 import { checkDocument, type RejectReason } from "@/domain/documents";
 import { inspectPdf } from "@/domain/pdf-inspect";
@@ -40,7 +41,20 @@ export type IngestResult =
  * encryption with the restaurant's key, immutable storage, persistence, then background
  * extraction for invoices.
  */
-export async function ingestDocument(input: IngestInput, deps: IngestDeps): Promise<IngestResult> {
+export function ingestDocument(input: IngestInput, deps: IngestDeps): Promise<IngestResult> {
+  return withSpan("document.ingest", {
+    "copilote.restaurant_id": input.restaurantId,
+    "copilote.source": input.source,
+    "copilote.mime_type": input.mimeType,
+    "copilote.size_bytes": input.data.length,
+  }, async (span) => {
+    const result = await ingest(input, deps);
+    span.setAttribute("copilote.outcome", result.status === "rejected" ? `rejected:${result.reason}` : result.status);
+    return result;
+  });
+}
+
+async function ingest(input: IngestInput, deps: IngestDeps): Promise<IngestResult> {
   const reason = checkDocument(input.mimeType, input.data.length, { fromEmail: input.source === "email" });
   if (reason) return { status: "rejected", reason };
 
@@ -127,7 +141,12 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps): Prom
 
   // After COMMIT: the worker is guaranteed to find the invoice.
   if (created.invoiceId && !quarantine) {
-    await deps.enqueueExtraction({ restaurantId: input.restaurantId, invoiceId: created.invoiceId });
+    const trace = currentTraceHeaders();
+    await deps.enqueueExtraction({
+      restaurantId: input.restaurantId,
+      invoiceId: created.invoiceId,
+      ...(Object.keys(trace).length ? { trace } : {}),
+    });
   }
   return { status: "stored", ...created };
 }

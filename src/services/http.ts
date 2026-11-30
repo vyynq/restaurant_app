@@ -6,6 +6,7 @@
 //   - a hard request-body limit, checked while streaming (no unbounded buffering);
 //   - a concurrency cap: beyond it the service answers 503 instead of queueing (DoS, T12);
 //   - JSON errors without stack traces, and logs without request bodies (they hold invoices).
+import { contextFrom, SpanKind, startTelemetry, stopTelemetry, withSpan } from "@/server/telemetry";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 export class HttpError extends Error {
@@ -63,7 +64,13 @@ export function createService(o: ServiceOptions): Server {
     let status = 500;
     try {
       const body = await readBody(req, o.maxBodyBytes);
-      const out = await handler(body, req);
+      // Server span, child of the caller's span when a traceparent header is present.
+      const out = await withSpan(route, { "http.request.method": req.method ?? "", "copilote.body_bytes": body.length },
+        async (span) => {
+          const r = await handler(body, req);
+          span.setAttribute("http.response.status_code", r.status ?? 200);
+          return r;
+        }, { kind: SpanKind.SERVER, parent: contextFrom(req.headers) });
       status = out.status ?? 200;
       send(res, status, out.json);
     } catch (err) {
@@ -84,8 +91,9 @@ export function createService(o: ServiceOptions): Server {
 
 /** Starts a service and stops it cleanly on SIGTERM (Kubernetes rolling updates). */
 export function serve(server: Server, port: number, name: string) {
+  startTelemetry(name);
   server.listen(port, "0.0.0.0", () => console.log(`${name} listening on :${port}`));
-  const stop = () => server.close(() => process.exit(0));
+  const stop = () => server.close(() => void stopTelemetry().then(() => process.exit(0)));
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
 }

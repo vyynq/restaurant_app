@@ -3,14 +3,21 @@
 // (responses are validated, and extraction results still go through the guard).
 import { ExtractedInvoice, type ExtractionInput, type InvoiceExtractor } from "@/domain/invoice";
 import { z } from "zod";
+import { currentTraceHeaders, SpanKind, withSpan } from "@/server/telemetry";
 
 const Pages = z.object({ pages: z.array(z.string().max(20 * 1024 * 1024)).min(1).max(10) });
 
 async function call(url: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`${new URL(url).pathname} answered ${res.status}: ${(body as { error?: string } | null)?.error ?? "no body"}`);
-  return body;
+  const target = new URL(url);
+  return withSpan(`POST ${target.pathname}`, { "server.address": target.hostname, "http.request.method": "POST" }, async (span) => {
+    // traceparent: the service continues this trace.
+    const headers = { ...(init.headers as Record<string, string>), ...currentTraceHeaders() };
+    const res = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
+    span.setAttribute("http.response.status_code", res.status);
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(`${target.pathname} answered ${res.status}: ${(body as { error?: string } | null)?.error ?? "no body"}`);
+    return body;
+  }, { kind: SpanKind.CLIENT });
 }
 
 /** Disarm through the sandbox service (SANDBOX_URL). */

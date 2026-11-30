@@ -131,6 +131,8 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://localhost:8080/api/health && break; sleep 1; done
       - name: An invoice crosses app → worker → sandbox → extraction
         run: npx tsx scripts/e2e-invoice.ts
+      - name: The same invoice is one distributed trace (OpenTelemetry)
+        run: deploy/k8s/test-tracing.sh
       - name: Purple-team exercise against the cluster
         run: npm run purple-team
       - name: Runtime detection, a shell in the sandbox becomes an alert (Falco)
