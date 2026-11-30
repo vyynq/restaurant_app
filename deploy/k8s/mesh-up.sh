@@ -24,9 +24,13 @@ BIN="$HOME/.linkerd2/bin/linkerd-$LINKERD_VERSION"
 if [ ! -x "$BIN" ]; then
   mkdir -p "$(dirname "$BIN")"
   URL="https://github.com/linkerd/linkerd2/releases/download/$LINKERD_VERSION/linkerd2-cli-$LINKERD_VERSION-$OS-$ARCH"
-  printf '%s\n' "$URLS" | grep -qx "$URL.sha256" || { echo "no published checksum for $URL: refusing"; exit 1; }
+  ASSET=$(basename "$URL")
+  # Checksum: "<asset>.sha256", or a checksums file of the release listing the asset.
+  SUMS=$(printf '%s\n' "$URLS" | grep "/download/$LINKERD_VERSION/" | grep -E "($ASSET\.sha256|checksums?[^/]*|sha256sums?[^/]*)$" | head -1)
+  [ -n "$SUMS" ] || { echo "no published checksum for $ASSET: refusing. Assets:"; printf '%s\n' "$URLS" | grep "/download/$LINKERD_VERSION/"; exit 1; }
   curl -fsSL -o "$BIN.tmp" "$URL"
-  EXPECTED=$(curl -fsSL "$URL.sha256" | awk '{print $1}')
+  EXPECTED=$(curl -fsSL "$SUMS" | grep -E "$ASSET\$|^[0-9a-f]{64}\$|^[0-9a-f]{64} *\$" | head -1 | awk '{print $1}')
+  [ -n "$EXPECTED" ] || EXPECTED=$(curl -fsSL "$SUMS" | awk 'NR==1{print $1}')
   ACTUAL=$( (sha256sum "$BIN.tmp" 2>/dev/null || shasum -a 256 "$BIN.tmp") | awk '{print $1}')
   [ "$EXPECTED" = "$ACTUAL" ] || { echo "checksum mismatch for $URL"; rm -f "$BIN.tmp"; exit 1; }
   echo "  checksum verified ($ACTUAL)"
