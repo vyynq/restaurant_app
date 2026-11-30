@@ -26,12 +26,9 @@ patches:
   # database (-2), the migration hook (-1) and the application (0).
   - target: { kind: "ServiceAccount|ConfigMap|NetworkPolicy|Server|AuthorizationPolicy|MeshTLSAuthentication|NetworkAuthentication" }
     patch: |-
-      apiVersion: v1
-      kind: Any
-      metadata:
-        name: any
-        annotations:
-          argocd.argoproj.io/sync-wave: "-3"
+      - op: add
+        path: /metadata/annotations
+        value: { argocd.argoproj.io/sync-wave: "-3" }
   # Images are private: the kubelet pulls with a read-only registry token.
   - target: { kind: ServiceAccount }
     patch: |-
