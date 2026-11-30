@@ -8,7 +8,7 @@
 #   postgres   — upstream PostgreSQL, re-published so that it is scanned and signed too
 # All run as non-root. Everything but the sandbox is distroless (no shell, no package manager).
 
-FROM node:22-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -39,7 +39,7 @@ USER nonroot
 # Migrations: docker run <image> dist/scripts/migrate.mjs
 CMD ["dist/src/worker/index.mjs"]
 
-FROM node:22-bookworm-slim AS sandbox
+FROM node:26-bookworm-slim AS sandbox
 # poppler-utils: pdftoppm; prlimit (util-linux, already in the base image) caps its memory.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends poppler-utils \
