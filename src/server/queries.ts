@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { linesToReview } from "@/domain/invoice";
 import { withTenant } from "@/server/db/tenant";
 import { documents, invoiceLines, invoices, restaurants } from "@/server/db/schema";
@@ -79,7 +79,7 @@ export async function getOverview(restaurantId: string) {
       const [month] = await tx.select({ n: count() }).from(documents)
         .where(gte(documents.receivedAt, startOfMonth));
       const [pending] = await tx.select({ n: count() }).from(invoices)
-        .where(eq(invoices.status, "extracted"));
+        .where(inArray(invoices.status, ["extracted", "quarantined"]));
       const [spend] = await tx.select({ total: sql<string | null>`sum(${invoices.totalHt})` }).from(invoices)
         .innerJoin(documents, eq(documents.id, invoices.documentId))
         .where(and(gte(documents.receivedAt, startOfMonth)));

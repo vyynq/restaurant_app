@@ -46,6 +46,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run db:migrate
       - run: npm test
+      - name: Poisoned-invoice red-team report (threat T7)
+        run: npm run redteam
       - run: npm run build
       - name: Cross-tenant leak fuzzer (threat T1)
         run: |

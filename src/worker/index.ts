@@ -2,6 +2,7 @@
 import { createBoss, QUEUES, type ExtractInvoiceJob } from "@/server/queue";
 import { extractInvoice } from "@/server/jobs/extract-invoice";
 import { FakeExtractor } from "@/server/extraction/fake-extractor";
+import { RedTeamExtractor } from "@/server/extraction/redteam-extractor";
 import { pool } from "@/server/db/client";
 import { storeFromEnv } from "@/server/storage";
 
@@ -11,7 +12,9 @@ async function main() {
   await boss.start();
 
   const deps = {
-    extractor: new FakeExtractor(), // TODO: real extractor, chosen by benchmark (see roadmap)
+    // TODO: real extractor, chosen by benchmark (see roadmap). EXTRACTOR=redteam simulates a
+    // fooled model on the red-team corpus (development demos of the guard).
+    extractor: process.env.EXTRACTOR === "redteam" ? new RedTeamExtractor() : new FakeExtractor(),
     store: storeFromEnv(),
   };
 

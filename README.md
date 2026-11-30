@@ -92,6 +92,25 @@ Vault or a KMS). Deleting a restaurant (`npm run tenant:delete -- <id>`) destroy
 of its documents left in storage or in backups becomes permanently unreadable. Scope and limits:
 [decision 0008](docs/decisions/0008-envelope-encryption-crypto-shredding.md).
 
+## Poisoned invoices (indirect prompt injection)
+
+A supplier can hide instructions in an invoice (white text, 1-point font, text outside the page, PDF
+metadata) to make the AI misread prices. The extraction prompt treats documents as data, but the
+real defense assumes the model **was** fooled: a guard (`src/domain/invoice-guard.ts`) checks the
+model's output against arithmetic and the restaurant's own price history, and quarantines what
+looks manipulated. `redteam/` holds 11 generated PDFs; `npm run redteam` prints the report and the
+tests fail if the guard regresses:
+
+```
+Attacks caught by the guard: 7/8 (1 known gap documented in redteam/cases.ts)
+False quarantines on legitimate invoices: 0/3
+```
+
+The red team also found a real flaw: invoices only flagged for review were feeding the price
+history, so a ×10 poisoned invoice made the next legitimate one look manipulated. The history
+now only uses trusted invoices. `EXTRACTOR=redteam npm run worker` simulates a fooled model on
+the corpus to see the quarantine screen.
+
 ## Invoice intake by email
 
 Each restaurant has an address `<inbox_token>@INBOUND_EMAIL_DOMAIN`. An email relay

@@ -7,6 +7,21 @@ const INVOICE_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
   extracted: { label: "À vérifier", tone: "amber" },
   validated: { label: "Validée", tone: "green" },
   failed: { label: "Échec de lecture", tone: "red" },
+  quarantined: { label: "Suspecte", tone: "red" },
+};
+
+/** French wording of the guard findings (src/domain/invoice-guard.ts). */
+export const GUARD_FINDING: Record<string, string> = {
+  injection_text: "Le texte lu contient des instructions, signe d'une facture piégée",
+  zero_prices: "La plupart des prix sont à zéro",
+  zero_price: "Prix à zéro (échantillon gratuit ?)",
+  price_out_of_range: "Prix unitaire anormalement élevé",
+  qty_out_of_range: "Quantité anormalement élevée",
+  total_mismatch: "Le total des lignes ne correspond pas au total de la facture",
+  price_jump: "Variation de prix inhabituelle par rapport à la dernière facture",
+  price_collapse: "Prix effondré par rapport à la dernière facture",
+  too_many_lines: "Nombre de lignes inhabituel",
+  duplicate_lines: "La même ligne apparaît plusieurs fois",
 };
 
 export function InvoiceStatusBadge({ status }: { status: string | null }) {

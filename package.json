@@ -16,7 +16,9 @@
     "test:email": "tsx --env-file-if-exists=.env scripts/send-test-email.ts",
     "test:tenants": "tsx --env-file-if-exists=.env scripts/tenant-fuzz.ts",
     "build:worker": "esbuild src/worker/index.ts scripts/migrate.ts --bundle --platform=node --target=node22 --format=esm --external:pg-native --outdir=dist --out-extension:.js=.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --log-level=warning",
-    "tenant:delete": "tsx --env-file-if-exists=.env scripts/delete-restaurant.ts"
+    "tenant:delete": "tsx --env-file-if-exists=.env scripts/delete-restaurant.ts",
+    "redteam": "tsx redteam/run.ts",
+    "redteam:generate": "tsx redteam/generate.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1180.0",
@@ -40,6 +42,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "pdf-lib": "^1.17.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

@@ -2,9 +2,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, ExternalLink } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, ExternalLink, ShieldAlert } from "lucide-react";
 import { Badge, buttonStyles, Card, EmptyState, Skeleton, Table, Td, Th } from "@/components/ui";
-import { DOCUMENT_KIND, DOCUMENT_SOURCE, InvoiceStatusBadge } from "@/components/labels";
+import { DOCUMENT_KIND, DOCUMENT_SOURCE, GUARD_FINDING, InvoiceStatusBadge } from "@/components/labels";
 import { requireContext } from "@/server/current-restaurant";
 import { getDocument } from "@/server/queries";
 import { cn, date, dateTime, eur, fileSize, num } from "@/lib/format";
@@ -68,6 +68,30 @@ async function DocumentDetail({ params }: { params: Promise<{ id: string }> }) {
             La lecture a échoué. Le document reste conservé.
             {invoice.error && <span className="mt-1 block font-mono text-xs opacity-80">{invoice.error}</span>}
           </p>
+        </div>
+      )}
+
+      {invoice?.guard && invoice.guard.findings.length > 0 && (
+        <div className={cn(
+          "rounded-xl border p-4 text-sm",
+          invoice.guard.verdict === "quarantine"
+            ? "border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+            : "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200",
+        )}>
+          <p className="flex items-center gap-2 font-medium">
+            <ShieldAlert className="size-4 shrink-0" />
+            {invoice.guard.verdict === "quarantine"
+              ? "Facture mise en quarantaine : ses prix ne seront pas utilisés"
+              : "Points à vérifier avant de valider cette facture"}
+          </p>
+          <ul className="mt-2 space-y-1 pl-6">
+            {invoice.guard.findings.map((f, i) => (
+              <li key={i} className="list-disc">
+                {GUARD_FINDING[f.code] ?? f.code}
+                {f.line !== undefined && lines[f.line] && <span className="opacity-75"> — {lines[f.line].label}</span>}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

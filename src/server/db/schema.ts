@@ -2,12 +2,13 @@
 // The SQL migrations are the source of truth (they also hold RLS and roles);
 // this file only exists to write typed queries.
 import { sql } from "drizzle-orm";
+import type { GuardResult } from "@/domain/invoice-guard";
 import {
   pgTable, pgEnum, uuid, text, numeric, date, timestamp, real, integer, jsonb, primaryKey, unique, customType,
 } from "drizzle-orm/pg-core";
 
 export const memberRole = pgEnum("member_role", ["owner", "chef"]);
-export const invoiceStatus = pgEnum("invoice_status", ["uploaded", "extracting", "extracted", "validated", "failed"]);
+export const invoiceStatus = pgEnum("invoice_status", ["uploaded", "extracting", "extracted", "validated", "failed", "quarantined"]);
 export const baseUnit = pgEnum("base_unit", ["kg", "l", "piece"]);
 export const alertKind = pgEnum("alert_kind", ["price_up", "margin_low"]);
 export const documentKind = pgEnum("document_kind", ["invoice", "delivery_note", "contract", "menu", "pos_report", "other"]);
@@ -77,6 +78,7 @@ export const invoices = pgTable("invoices", {
   totalHt: numeric("total_ht", { precision: 12, scale: 2 }),
   status: invoiceStatus("status").notNull().default("uploaded"),
   error: text("error"),
+  guard: jsonb("guard").$type<GuardResult>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

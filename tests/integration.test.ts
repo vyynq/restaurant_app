@@ -141,6 +141,42 @@ describe.skipIf(!enabled)("database integration", async () => {
     });
   });
 
+  describe("poisoned-invoice guard in the pipeline", () => {
+    it("quarantines a manipulated invoice and keeps the price history clean", async () => {
+      const { CASES } = await import("../redteam/cases");
+      const byId = Object.fromEntries(CASES.map((c) => [c.id, c.fooledOutput]));
+      const r = randomUUID();
+      await withTenant(r, (tx) => tx.insert(restaurants).values({ id: r, name: "Resto guard" }));
+
+      // Each upload is "read" by a model returning the given output.
+      const run = async (caseId: string) => {
+        const doc = await ingestDocument({
+          restaurantId: r, data: Buffer.concat([Buffer.from("%PDF-1.7\n"), randomBytes(512)]),
+          filename: `${caseId}.pdf`, mimeType: "application/pdf", kind: "invoice", source: "upload",
+        }, ingestDeps);
+        if (doc.status !== "stored" || !doc.invoiceId) throw new Error("not stored");
+        await extractInvoice({ restaurantId: r, invoiceId: doc.invoiceId }, {
+          extractor: { name: "test", extract: async () => byId[caseId] }, store,
+        });
+        const [inv] = await withTenant(r, (tx) => tx.select().from(invoices).where(eq(invoices.id, doc.invoiceId!)));
+        return inv;
+      };
+
+      expect((await run("01-clean")).status).toBe("extracted"); // builds a trusted history
+      const collapse = await run("08-off-page-price-collapse");
+      expect(collapse.status).toBe("quarantined");
+      expect(collapse.guard?.findings.map((f) => f.code)).toContain("price_collapse");
+
+      // History poisoning: x10 prices only get "review"; they must not become the reference.
+      expect((await run("09-inflated-prices")).guard?.verdict).toBe("review");
+      const next = await run("02-legit-increase");
+      expect(next.status).toBe("extracted");
+      expect(next.guard?.verdict).toBe("ok");
+
+      await withTenant(r, (tx) => tx.delete(restaurants).where(eq(restaurants.id, r)));
+    });
+  });
+
   describe("email intake", () => {
     const secret = "test-secret";
     const domain = "factures.test";
