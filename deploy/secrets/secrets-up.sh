@@ -43,12 +43,14 @@ bao_auth() {
     'read -r BAO_TOKEN; export BAO_TOKEN BAO_ADDR=http://127.0.0.1:8200; '"$1"
 }
 
+# `bao status` exits 2 while sealed: read its JSON without letting pipefail end the script.
+status() { bao status -format=json 2>/dev/null || true; }
 mkdir -p "$(dirname "$INIT_FILE")"
-if bao status -format=json 2>/dev/null | jq -e '.initialized == false' >/dev/null; then
+if status | jq -e '.initialized == false' >/dev/null; then
   (umask 077; bao operator init -key-shares=1 -key-threshold=1 -format=json > "$INIT_FILE")
   echo "  initialized (bootstrap material in $INIT_FILE)"
 fi
-if bao status -format=json 2>/dev/null | jq -e '.sealed == true' >/dev/null; then
+if status | jq -e '.sealed == true' >/dev/null; then
   bao operator unseal "$(jq -r '.unseal_keys_b64[0]' "$INIT_FILE")" >/dev/null
   echo "  unsealed"
 fi
